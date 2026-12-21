@@ -475,7 +475,7 @@ nav button{padding:0 clamp(6px,1.15vw,24px)}
     <div class="motto">Hunt. Evolve. Survive.</div>
   </div>
   <div class="queue">
-    <div class="qhead"><em id="arenaName">The Wild Isles</em><small class="playerCount"><span id="countLabel">99 FIGHTERS</span> · VS BOTS</small></div>
+    <div class="qhead"><em id="arenaName">The Wild Isles</em><small class="playerCount"><span id="countLabel">99 FIGHTERS</span> · <span id="queueTypeLabel">VS BOTS</span></small></div>
     <div class="queueModes" role="group" aria-label="Game type">
       <button id="casual" onclick="chooseRank(false)">Casual</button>
       <button id="ranked" onclick="chooseRank(true)"><svg viewBox="0 0 24 24" width="18" fill="currentColor"><path d="M1 5L8 9 12 2 16 9 23 5 19 17 12 23 5 17ZM8 16L12 19 16 16Z"/></svg> Ranked</button>
@@ -536,7 +536,7 @@ function say(s){notice=s;until=time+2}
 function start(k){
 closeBox();$('home').hidden=true;lobby.visible=false;$('hud').hidden=false;playing=true;ctf=ctfSelected()?ctfCreate():null;flood=$('zone').selectedIndex;trio=ctf?true:!$('mode').selectedIndex
 setup();if(!ctf)beginTutorial()}
-function drops(){ensureAudio();lock();start()}
+function drops(){if(NET.mm||NET.publicMatch)return;ensureAudio();lock();start()}
 const slash=new T.TorusGeometry(2.35,.098,5,24,2.1).rotateZ(.52),glow=new T.MeshBasicMaterial({color:0xfff49b})
 function lock(){document.documentElement.classList.add('inMatch');if(document.pointerLockElement)return;try{ren.domElement.requestPointerLock()?.catch(()=>{})}catch{}}
 let ring=part(scene,0xff4816,0,0,0,1,1,1,2);ring.material=new T.MeshBasicMaterial({color:0xff5719,transparent:true,opacity:.43,side:T.DoubleSide,depthWrite:false});ring.visible=false
@@ -1321,6 +1321,7 @@ for(let o of actors)if(o!=me&&!o.id)o.jumpAt=flight+o.index*.1}}
 for(let a of actors){
 if(a.landed||a==me&&aboard)continue
 if(!a.jumped){
+if(a.remote&&NET.publicMatch&&a.remote.keys.Space&&performance.now()-a.remote.lastInput<1500)a.jumpAt=flight;
 if(flight<a.jumpAt)continue
 a.jumped=true;a.z=z;a.x=rand(-2,2);a.y=flightHeight-ground(a.x,z);metric.jumps++
 a.duration=Math.max(7,dist(a,a.goal)/25);a.from={x:a.x,z:a.z};a.takeoff=flight}
@@ -1329,6 +1330,11 @@ if(a==me){
 let f=keys.KeyS?0:keys.KeyW?31:13,s=((keys.KeyD||0)-(keys.KeyA||0))*21
 dx=-S(yaw)*f+C(yaw)*s;dz=-C(yaw)*f-S(yaw)*s;h-=dt*(keys.ShiftLeft?36-14*(a.canopy||0):10-4*(a.canopy||0))*clamp(a.y/6,.5,1)
 a.face=yaw+pi
+}else if(NET.publicMatch&&a.remote){
+ const p=a.remote,k=performance.now()-p.lastInput<1500?p.keys:{};
+ let f=k.KeyS?0:k.KeyW?31:13,s=((k.KeyD||0)-(k.KeyA||0))*21;
+ dx=-S(p.yaw)*f+C(p.yaw)*s;dz=-C(p.yaw)*f-S(p.yaw)*s;
+ h-=dt*(k.ShiftLeft?36:12)*clamp(a.y/6,.5,1);a.face=p.yaw+pi;
 }else{
 // Fall into a shallow V ahead of the camera, then group up on touchdown.
 let side=(a.index===1?1:-1)*(me.landed?4.7:10.2),ahead=me.landed?1.5:8.8
@@ -1606,7 +1612,13 @@ for(let d of doors){d.f+=((d.open?1:0)-d.f)*Math.min(dt*12,1);d.p.position.x=d.x
 
 for(let c of crates)c.m.visible=!c.dead&&near(c,60)
 let live=actors.filter(a=>a.t<8&&!a.dead),n=new Set(live.map(a=>a.id)).size
-if(!warm&&(me.dead||n<=1)){
+if(!warm&&NET.publicMatch&&NET.host){
+ NET.publicPlaces??=new Map();
+ for(let id of [0,1])if(!live.some(a=>a.id===id)&&!NET.publicPlaces.has(id))NET.publicPlaces.set(id,Math.min(teams.length,Math.max(2,n+1)));
+ if(n<=1||(!live.some(a=>a.id===0)&&!live.some(a=>a.id===1))){endMatch(n,live.some(a=>a.id===0));return}
+ if(me.dead){let viewer=live.find(a=>a.id===0&&!a.down)||live.find(a=>a.id===0)||live.find(a=>a.id===1&&!a.down)||live[0];if(viewer){watching=viewer;let saved=me;me=viewer;try{camera(dt)}finally{me=saved}}}
+}
+else if(!warm&&(me.dead||n<=1)){
  let friend=live.find(a=>a.id===0&&!a.down)||live.find(a=>a.id===0)
  if(!me.dead||watching&&friend&&n===1){endMatch(n,!!friend);return}
  if(!watching||!friend){beginExit(n,friend);return}
@@ -1633,7 +1645,7 @@ function callouts(){
  let x=(1+v.x)*50,y=(1-v.y)*50
  if(rows.some(p=>Math.abs(p.x-x)<15&&Math.abs(p.y-y)<7))continue
  rows.push({x,y})
- out+='<div class="callout" style="left:'+x+'%;top:'+y+'%;color:'+(a.id?'#ffe07a':'#63fbff')+'">'+a.castText+'</div>'
+ out+='<div class="callout" style="left:'+x+'%;top:'+y+'%;color:'+(a.id!==me.id?'#ffe07a':'#63fbff')+'">'+a.castText+'</div>'
  if(rows.length>=3)break
  }
  spellFeed.innerHTML=out
@@ -1737,7 +1749,7 @@ $('stats').innerHTML='<b>LV '+a.lv+'</b> &nbsp; '+names[t]+' &nbsp; '+Math.ceil(
 hudSkills();hotbar()
 let location=places[nearPlace(a.x,a.z)][0]
 $('note').innerHTML=warm?'<b>LOBBY  /  '+Math.ceil(warm)+'s</b><br>Practice • '+bindLabel('Enter')+' to board':a.down?'DOWN • '+Math.floor(a.progress*41)+'% REVIVED':dist(a,center)>radius-(flood&&ground(a.x,a.z)<2?17:0)?'DANGER • RUN TO CENTER':until>time?notice:location+' &nbsp; / &nbsp; '+(flood?'FLOOD':'WILDFIRE')+'  '+Math.ceil(radius)+' m'
-let d=nearbyDoor(a),friend=live.find(b=>b!=a&&!b.id&&b.down&&dist(a,b)<3.7)
+let d=nearbyDoor(a),friend=live.find(b=>b!=a&&b.id===a.id&&b.down&&dist(a,b)<3.7)
 $('use').innerText=friend?'HOLD '+bindLabel('KeyR')+' • REVIVE':d?bindLabel('KeyB')+' • '+(d.open?'CLOSE':'OPEN')+' DOOR':a.focus?.box?'ATTACK • SUPPLY CRATE':a.sky>time?'SKY HUNTER  •  '+Math.ceil(a.sky-time)+'s  •  '+a.volleys+' / 3 VOLLEYS  •  '+(a.volleys?bindLabel('fire')+' TO FIRE':bindLabel('Space')+' ↑   '+bindLabel('ControlLeft')+' ↓'):a.fly>time?'FLIGHT • '+bindLabel('KeyE')+' TO DIVE':a.vanish>time?'INVISIBLE':a.counter>time?'COUNTER':a.track>time?'TRACKING':a.rage>time?'RAGE':a.stun>time?'STUNNED':''
 $('aim').style.color=a.focus?'#ffdd3e':'white'}
 rankHUD(n)
@@ -1753,10 +1765,10 @@ if(air||bigMap){
 c.textAlign='center';c.font='bold '+(bigMap?17:11)+'px Arial';c.lineWidth=3
 for(let [label,x,z] of places){let title=bigMap?label:label.split(' ')[0];c.strokeStyle='#173149';c.strokeText(title,px(x),px(z));c.fillStyle='white';c.fillText(title,px(x),px(z))}
 c.lineWidth=1
-if(air)for(let a of actors)if(a!=me&&a.jumped&&!a.landed)dot(a.x,a.z,1.8,a.id?'#f48426':'cyan')
+if(air)for(let a of actors)if(a!=me&&a.jumped&&!a.landed)dot(a.x,a.z,1.8,a.id!==me.id?'#f48426':'cyan')
 if(aboard){c.fillStyle='#fff8';c.fillRect(size/2-1,10,2,size-20)}}
-if(a.track>time)for(let p of trails)if(p.id&&dist(a,p)<30)dot(p.x,p.z,1.45,'#ffb723')
-for(let b of live)if(b.landed&&(!b.id||dist(a,b)<30&&!hiddenFrom(a,b)&&visibleLine(a,b)))dot(b.x,b.z,b.id?2.1:3,b.id?'#ff3444':'#3efbff')
+if(a.track>time)for(let p of trails)if(p.id!==a.id&&dist(a,p)<30)dot(p.x,p.z,1.45,'#ffb723')
+for(let b of live)if(b.landed&&(b.id===a.id||dist(a,b)<30&&!hiddenFrom(a,b)&&visibleLine(a,b)))dot(b.x,b.z,b.id!==a.id?2.1:3,b.id!==a.id?'#ff3444':'#3efbff')
 if(ping&&ping.end>time)dot(ping.x,ping.z,5,ping.color?'#'+ping.color.toString(16):'yellow',1)
 if(dropState&&dropState.expireAt>time){dot(dropState.x,dropState.z,5,'#ffce38');dot(dropState.x,dropState.z,7,'#fff1a0',1)}
 dot(a.x,a.z,5,inkCSS);dot(a.x,a.z,3.7,'white');dot(a.x-13*S(yaw),a.z-13*C(yaw),2.2,'yellow')
@@ -1765,7 +1777,7 @@ const inkCSS='#10263a'
 
 
 const playerCount=trios=>trios?99:100
-function showPlayers(){$('countLabel').textContent=ctfSelected()?'7 VS 7':playerCount(!$('mode').selectedIndex)+' FIGHTERS';$('arenaName').textContent=ctfSelected()?'Castle Siege':'The Wild Isles'}
+function showPlayers(){$('queueTypeLabel').textContent=NET.mm||NET.publicMatch?'ONLINE':NET.active?'PRIVATE SQUAD':'VS BOTS';$('countLabel').textContent=ctfSelected()?'7 VS 7':playerCount(!$('mode').selectedIndex)+' FIGHTERS';$('arenaName').textContent=ctfSelected()?'Castle Siege':'The Wild Isles'}
 $('mode').addEventListener('change',showPlayers)
 showPlayers()
 const moveSpeed=8,walkSpeed=3.4
@@ -2180,7 +2192,7 @@ function saveAnimal(){
  $('tagRole').textContent=passTitles[season.title][0].toUpperCase()+' • '+roles[selected].toUpperCase()
 }
 function chooseRank(on){
- if(ctfSelected())on=false;
+ if(ctfSelected()||NET.mm||NET.publicMatch)on=false;
  season.ranked=on
  season.mode=$('mode').selectedIndex;saveSeason();showPlayers()
  let ladder=season.ladders[season.mode],i=gradeIndex(ladder.rp)
@@ -2265,7 +2277,7 @@ function openSeason(){
 
 // Only direct competitors count. A confirmed knock keeps its credit through a team wipe.
 function recordOut(b,source){
- if(warm||b.t>=8||!b.id)return
+ if(warm||b.t>=8||b.id===me.id)return
  let killer=b.knockedBy||source?.owner||source
  if(killer===me)kills++
  else if(b.taggedAt>=time-10)assists++
@@ -2326,7 +2338,7 @@ function endMatch(n,survived=!me.dead){
  if(!playing)return
  playing=false;watching=null
  document.exitPointerLock?.();$('hud').hidden=true
- let win=survived&&n===1,place=win?1:Math.min(teams.length,Math.max(2,n+(survived?0:1)))
+ let win=survived&&n===1,place=win?1:NET.publicMatch&&NET.publicPlaces?.get(me.id)||Math.min(teams.length,Math.max(2,n+(survived?0:1)))
  let report=matchRank?settleRank(place):'<p>Casual match · Rank unchanged</p>';report+=awardMastery(me.t,place,win,kills,time)
  season.played++;saveSeason()
  let unlock=passTitles.find(([name,k])=>k===season.played)
@@ -2636,7 +2648,7 @@ function worldTags(){
   cam.updateMatrixWorld()
   for(let a of actors){
    if(a===me||a===watching||a.t>=8||a.dead||!a.landed||a.vanish>time)continue
-   let friend=a.id===0,range=dist(me,a)
+   let friend=a.id===me.id,range=dist(me,a)
    if(range>(friend?60:warm?15:38)||!friend&&(hiddenFrom(me,a)||!visibleLine(me,a)))continue
    let top=a.down?1.6:a.rage>time?4.4:a.t==7?2.87:3.39
    let p=new V(a.x,alt(a)+top,a.z).project(cam)
@@ -2652,7 +2664,7 @@ function worldTags(){
    tag.className='worldTag '+(friend?'squadTag':'rivalTag')+(a.down?' crawling':'')
    tag.style.left=(1+p.x)*50+'%';tag.style.top=(1-p.y)*50+'%'
    tag.style.setProperty('--factor',clamp(1.16-range*.014,.71,1.04))
-   let title=friend?'◆ '+friendlyName(a):a.down?'▼ DOWN':'▼'
+   let title=friend?'◆ '+friendlyName(a):a.down?'▼ DOWN':NET.publicMatch&&NET.members?.some(m=>(NET.memberIndex?.(m.slot)??m.slot)===a.index)?'▼ PLAYER':'▼'
    if(friend&&a.down)title+='  +'
    if(tag.firstChild.textContent!==title)tag.firstChild.textContent=title
    let [life,armor]=tag.lastChild.children
@@ -2666,7 +2678,7 @@ const shieldSymbol='<svg viewBox="0 0 18 20" width="13" height="14" fill="curren
 let squadHash=''
 function renderSquad(n){
  let mark=[air,warm>0,trio,n,kills,assists,bindLabel('KeyM')].join('/')
- if(trio&&!air)for(let a of actors.filter(a=>a.id===0&&a!==me&&a.t<8).slice(0,2))mark+=[a.t,friendlyName(a),a.dead,a.down,Math.ceil(a.hp),Math.ceil(a.temp+a.shield),Math.floor(a.progress*42)].join(':')+';'
+ if(trio&&!air)for(let a of actors.filter(a=>a.id===me.id&&a!==me&&a.t<8).slice(0,2))mark+=[a.t,friendlyName(a),a.dead,a.down,Math.ceil(a.hp),Math.ceil(a.temp+a.shield),Math.floor(a.progress*42)].join(':')+';'
  if(squadHash===mark&&$('team').firstChild)return
  squadHash=mark
  $('team').innerHTML=teammateCards()
@@ -2678,7 +2690,7 @@ function renderSquad(n){
 function teammateCards(){
  if(air)return 'THE WILD ISLES  ·  '+bindLabel('KeyM')+' FOR MAP'
  if(!trio)return 'SOLO'
- return actors.filter(a=>a.id===0&&a!==me&&a.t<8).slice(0,2).map(a=>{
+ return actors.filter(a=>a.id===me.id&&a!==me&&a.t<8).slice(0,2).map(a=>{
   let v=vitals(a)
   let line=a.dead?'OUT':a.down?'REVIVE '+Math.min(99,Math.floor(a.progress/2.4*100))+'%':v.health+' HP'
   return `<div class="teamMate ${a.dead?'lost':a.down?'rescue':''}">
@@ -3023,7 +3035,7 @@ function awardMastery(t,place,won,k,elapsed){
 }
 function setAlias(value){
  mastery.alias=cleanAlias(value);saveMastery();if($('squadAlias'))$('squadAlias').value=mastery.alias
- if(NET.active){if(NET.host)NET.refreshMembers?.();else NET.sendToHost?.({t:'pick',type:selected,name:mastery.alias,skin:equippedSkin(selected)})}
+ if(NET.active){if(NET.host)NET.refreshMembers?.();else NET.sendToHost?.({t:'pick',type:selected,name:NET.publicMatch?'Player 2':mastery.alias,skin:equippedSkin(selected)})}
 }
 const skinPaint=new T.Color(),skinPreviewMats=new Map()
 function paintSkin(color,t,skin){
@@ -3036,7 +3048,7 @@ function paintSkin(color,t,skin){
 function skinForActor(a){
  if(a.t>=8)return 0
  if(a===me&&(!NET.host||a.index===0)||NET.client&&a.index===NET.myIndex)return equippedSkin(a.t)
- if(a.id===0&&NET.active){let m=NET.members?.find(m=>(m.host?0:m.slot)===a.index);return clamp(m?.skin|0,0,3)}
+ if(NET.active){let m=NET.members?.find(m=>(NET.memberIndex?.(m.slot)??m.slot)===a.index);return clamp(m?.skin|0,0,3)}
  return 0
 }
 function applyPreviewSkin(){
@@ -3139,7 +3151,7 @@ function footAudio(a,water,run){if(a!==me||performance.now()-audioLastFoot<100)r
 document.addEventListener('pointerdown',ensureAudio,{passive:true})
 document.addEventListener('keydown',ensureAudio,{passive:true})
 // Squad callsigns and pre-set quick chat. No free-form chat.
-function friendlyName(a){if(NET.active){let m=NET.members?.find(m=>(m.host?0:m.slot)===a.index);if(m)return cleanAlias(m.name)||names[a.t]}return names[a.t]}
+function friendlyName(a){if(NET.active){let m=NET.members?.find(m=>(NET.memberIndex?.(m.slot)??m.slot)===a.index);if(m)return cleanAlias(m.name)||names[a.t]}return names[a.t]}
 const pingTypes={go:{label:'Go here',color:0xffe548},help:{label:'Help!',color:0x6ceaff},enemy:{label:'Enemy here',color:0xff7058}}
 let lastPingAt=-Infinity
 function receiveSquadPing(msg){
@@ -3155,6 +3167,7 @@ function dispatchPing(kind){
  lastPingAt=performance.now()
  let p=kind==='help'?me:kind==='enemy'&&me.focus&&!me.focus.box?me.focus:{x:me.x-18*S(yaw),z:me.z-18*C(yaw)}
  let msg={kind,x:clamp(p.x,-edge,edge),z:clamp(p.z,-edge,edge),from:mastery.alias||(NET.host?'Host':'You')}
+ if(NET.publicMatch){receiveSquadPing({...msg,from:'You'});return}
  if(NET.client){NET.sendToHost?.({t:'ping',kind,x:msg.x,z:msg.z});return}
  if(NET.host&&NET.sendPing)NET.sendPing(msg);else receiveSquadPing(msg)
 }
@@ -3394,7 +3407,7 @@ function setupCTF(){
  netIsland();warm=0;air=aboard=false;time=0;clock=0;radius=initialRadius;progressAwarded=false;matchRank=null;kills=assists=0;
  teams=[{types:[],next:0},{types:[],next:0}];actors=[];
  for(let i=0;i<CTF_TEAM*2;i++){
-  let id=i<CTF_TEAM?0:1,t=i===0?selected:(i<3&&netType(i)!=null?netType(i):i%8);
+  let id=i<CTF_TEAM?0:1,t=i===0?selected:(netType(i)!=null?netType(i):i%8);
   let a=fighter(t,id,0,0,i),p=ctfSpawn(a);a.x=p.x;a.z=p.z;
   Object.assign(a,{lv:5,bag:[1,1],charge:0,landed:true,dead:false,down:false,face:id===0?pi/2:-pi/2,spawnShieldUntil:2,respawnAt:Infinity,nextCast:rand(1,3)});
   actors.push(a);teams[id].types.push(t);
@@ -3405,7 +3418,7 @@ function setupCTF(){
 function ctfDrop(a){
  for(let f of ctf.flags)if(f.carrier===a.index){
   f.carrier=-1;f.status=2;f.x=a.x;f.z=a.z;f.y=ground(a.x,a.z);f.returnAt=time+CTF_RETURN;
-  if(a.id===0)say('Enemy flag dropped • Recover it!');
+  if(a.id===me.id)say('Enemy flag dropped • Recover it!');
  }
 }
 function ctfKill(b,a){
@@ -3602,7 +3615,7 @@ function ctfTick(dt){
  if(ctf.winner!==null){ctfFinish();return}
  if(time-me.last>.29)$('hud').style.boxShadow='none';
  yaw+=((keys.ArrowLeft||0)-(keys.ArrowRight||0))*dt*2.6;
- if(me.dead){let viewer=actors.find(a=>a.id===0&&!a.dead);if(viewer&&ctf.overtime){let original=me;me=viewer;camera(dt);me=original}else camera(dt)}else camera(dt);
+ if(me.dead){let viewer=actors.find(a=>a.id===me.id&&!a.dead);if(viewer&&ctf.overtime){let original=me;me=viewer;camera(dt);me=original}else camera(dt)}else camera(dt);
  targets=[...actors,...helpers];updateSpells(dt);
  for(let a of actors){
   if(a.dead){if(ctfRespawnAllowed(ctf)&&time>=a.respawnAt)ctfResetActor(a);else continue}
@@ -3645,10 +3658,10 @@ function ctfDraw(){
  const bar=(v,c)=>'<i><u style="background:'+c+';width:'+clamp(v*100,0,100)+'%"></u></i>';
  $('stats').innerHTML='<b>LV 5</b> &nbsp; '+names[a.t]+' &nbsp; '+Math.max(0,Math.ceil(a.hp))+' HP'+bar(a.hp/a.max,'#49ec88')+'<span style="color:#6afaff">SHIELD '+Math.ceil(a.shield)+'/75</span>'+bar((a.shield+a.temp)/75,'#27dcff');
  hudSkills();hotbar();
- const stolen=ctf.flags[1].carrier===a.index;
- $('note').innerHTML=a.dead?'<b>'+ (ctf.overtime?'OUT FOR OVERTIME':'RESPAWNING '+Math.max(0,Math.ceil((a.respawnAt||time)-time))+'s')+'</b><br>'+ (ctf.overtime?'Spectating teammates':'Prepare to return'):stolen?'<b>YOU HAVE THE ENEMY FLAG</b><br>Return to your blue pedestal':until>time?notice:'<b>CAPTURE THE FLAG</b><br>'+ (ctfFloor(a.x,a.z)>3?'Upper gallery':Math.abs(a.x)>48?'Castle keep':'Courtyard')+' · Enemy flag is red';
+ const stolen=ctf.flags[1-a.id].carrier===a.index;
+ $('note').innerHTML=a.dead?'<b>'+ (ctf.overtime?'OUT FOR OVERTIME':'RESPAWNING '+Math.max(0,Math.ceil((a.respawnAt||time)-time))+'s')+'</b><br>'+ (ctf.overtime?'Spectating teammates':'Prepare to return'):stolen?'<b>YOU HAVE THE ENEMY FLAG</b><br>Return to your own pedestal':until>time?notice:'<b>CAPTURE THE FLAG</b><br>'+ (ctfFloor(a.x,a.z)>3?'Upper gallery':Math.abs(a.x)>48?'Castle keep':'Courtyard')+' · Enemy flag is '+(a.id===0?'red':'blue');
  $('use').textContent=a.dead?'':stolen?'RETURN TO YOUR BASE':a.spawnShieldUntil>time?'SPAWN SHIELD':'Touch enemy flag to steal it';
- $('team').innerHTML='<span class="rankHud">SAPPHIRE TEAM &nbsp; / &nbsp; '+kills+' K &nbsp; '+ctf.score[0]+' TEAM CAPS</span>';
+ $('team').innerHTML='<span class="rankHud">'+ctfTeamNames[a.id].toUpperCase()+' TEAM &nbsp; / &nbsp; '+kills+' K &nbsp; '+ctf.score[a.id]+' TEAM CAPS</span>';
  let map=$('map'),c=map.getContext('2d'),size=bigMap?640:224;map.className=bigMap?'big':'';if(map.width!==size)map.width=map.height=size;
  const scale=size/260,px=x=>size*.5+x*scale,pz=z=>size*.5+z*scale;
  c.fillStyle='#254938';c.fillRect(0,0,size,size);c.fillStyle='#778a64';c.fillRect(px(-CTF_X),pz(-CTF_Z),CTF_X*2*scale,CTF_Z*2*scale);
@@ -3659,7 +3672,7 @@ function ctfDraw(){
   c.fillStyle='#d2c8a4';let front=id?48:-48;for(let z of [-24,0,24])c.fillRect(px(front)-2,pz(z-5),4,10*scale);c.fillStyle=id?'#df9a83':'#9fcaec';let wing=id?74:-105;for(let z of [-28,18])c.fillRect(px(wing),pz(z),31*scale,10*scale)
  }
  const dot=(x,z,r,col)=>{c.beginPath();c.arc(px(x),pz(z),r,0,pi*2);c.fillStyle=col;c.fill()};
- for(let b of actors)if(!b.dead&&(b.id===0||dist(a,b)<28&&visibleLine(a,b)))dot(b.x,b.z,b.id?2.4:2.9,b.id?'#ff5858':'#55e5ff');
+ for(let b of actors)if(!b.dead&&(b.id===a.id||dist(a,b)<28&&visibleLine(a,b)))dot(b.x,b.z,b.id!==a.id?2.4:2.9,b.id!==a.id?'#ff5858':'#55e5ff');
  for(let f of ctf.flags){dot(f.x,f.z,6,f.team?'#ff4949':'#16a9ff');dot(f.x,f.z,2.5,'white')}
  if(ping&&ping.end>time)dot(ping.x,ping.z,5,'#ffda39');
  dot(a.x,a.z,4.5,'white');dot(a.x-7*S(yaw),a.z-7*C(yaw),2,'#ffdc49');
@@ -3667,7 +3680,7 @@ function ctfDraw(){
 }
 function ctfFinish(){
  if(!playing||ctf.winner===null)return;
- const win=ctf.winner===0,draw=ctf.winner===-1;
+ const win=ctf.winner===me.id,draw=ctf.winner===-1;
  if(NET.host)NET.sendCTFEnd?.(ctf);
  ctfShowResults(win,draw,ctf.score,ctf.reason,kills);
 }
@@ -3675,7 +3688,7 @@ function ctfShowResults(win,draw,score,reason,k){
  if(!playing)return;
  let award=awardMastery(me.t,win?1:2,win,k,time);playing=false;document.exitPointerLock?.();$('hud').hidden=true;
  $('ctfScore').hidden=true;
- show(`<div class="finish"><small>CAPTURE THE FLAG · ${reason}</small><h2>${draw?'DRAW':win?'SAPPHIRE VICTORY':'CRIMSON VICTORY'}</h2><div class="ctfResult"><b>${score[0]}</b><span>–</span><b>${score[1]}</b></div><p>${names[me.t]} · ${k} eliminations · ${ctfFormat(time)} played</p>${award}<button class="gold" onclick="location.reload()">Back to lobby &nbsp; ›</button></div>`);
+ show(`<div class="finish"><small>CAPTURE THE FLAG · ${reason}</small><h2>${draw?'DRAW':ctfTeamNames[win?me.id:1-me.id].toUpperCase()+' VICTORY'}</h2><div class="ctfResult"><b>${score[0]}</b><span>–</span><b>${score[1]}</b></div><p>${names[me.t]} · ${k} eliminations · ${ctfFormat(time)} played</p>${award}<button class="gold" onclick="location.reload()">Back to lobby &nbsp; ›</button></div>`);
 }
 
 makePortraits();initSeason();refreshMasteryButton()
@@ -3700,7 +3713,7 @@ requestAnimationFrame(loop)
 // Host's browser runs the whole match (bots included). Friends take over the host's
 // Trios teammate slots: they send inputs, the host sends back world snapshots.
 (function(){
-const CODE_CHARS='ABCDEFGHJKLMNPQRSTUVWXYZ23456789',PREFIX='primalroyale-sq-v4-',CODE_LEN=8,PROTOCOL=4,SNAP_HZ=20,INPUT_HZ=30
+const CODE_CHARS='ABCDEFGHJKLMNPQRSTUVWXYZ23456789',PREFIX='primalroyale-sq-v5-',CODE_LEN=8,PROTOCOL=5,SNAP_HZ=20,INPUT_HZ=30
 const qs=new URLSearchParams(location.search)
 const peerOpts={debug:0,config:{iceServers:[{urls:'stun:stun.l.google.com:19302'},{urls:'stun:stun1.l.google.com:19302'}]}}
 // Custom test signaling is intentionally unavailable on the published origin.
@@ -3718,7 +3731,7 @@ window.netIsland=function(){
 }
 window.netType=function(i){
  if(!NET.host)return null
- let p=NET.players.find(p=>p.slot==i);return p?p.type:null
+ let p=NET.players.find(p=>mmActorIndex(p.slot)===i);return p?p.type:null
 }
 // BEGIN SQUAD SECURITY HELPERS (also exercised by the regression suite)
 const validCode=c=>typeof c==='string'&&c.length===CODE_LEN&&[...c].every(ch=>CODE_CHARS.includes(ch))
@@ -3761,7 +3774,7 @@ function spendRate(state,now,rate,burst){
  if(b.tokens<1)return false;b.tokens--;return true
 }
 const validCTFRoster=m=>!own(m,'ctf')||m.ctf===true&&m.warm===0&&m.roster.length===14&&m.roster.every(r=>r[0]<14&&r[2]===(r[0]<7?0:1)&&r[1]<8&&Math.abs(r[3])<=125&&Math.abs(r[4])<=60)
-const validRoster=m=>int(m.seed,0,2147483647)&&flag(m.flood)&&int(m.me,1,2)&&num(m.warm,0,120)&&arr(m.roster,168)&&m.roster.length>=3&&new Set(m.roster.map(r=>Array.isArray(r)?r[0]:null)).size===m.roster.length&&m.roster.every(r=>tuple(r,5)&&int(r[0],0,167)&&int(r[1],0,8)&&int(r[2],0,167)&&validCoords(r[3],r[4]))&&m.roster.some(r=>r[0]===m.me&&r[1]<8&&r[2]===0)&&validCTFRoster(m)
+const validRoster=m=>int(m.seed,0,2147483647)&&flag(m.flood)&&(m.public===true?m.me===(m.ctf===true?7:3):!own(m,'public')&&int(m.me,1,2))&&num(m.warm,0,120)&&arr(m.roster,168)&&m.roster.length>=3&&new Set(m.roster.map(r=>Array.isArray(r)?r[0]:null)).size===m.roster.length&&m.roster.every(r=>tuple(r,5)&&int(r[0],0,167)&&int(r[1],0,8)&&int(r[2],0,167)&&validCoords(r[3],r[4]))&&m.roster.some(r=>r[0]===m.me&&r[1]<8&&r[2]===(m.public===true?1:0))&&validCTFRoster(m)
 const validLobby=m=>arr(m.members,3)&&m.members.length>=1&&m.members.every(v=>only(v,['name','type','skin','host','slot','you'])&&validAlias(v.name)&&int(v.type,0,7)&&int(v.skin,0,3)&&int(v.slot,0,2)&&(!own(v,'host')||flag(v.host))&&(!own(v,'you')||flag(v.you)))&&new Set(m.members.map(v=>v.slot)).size===m.members.length&&m.members.some(v=>v.host&&v.slot===0)
 const validActorRow=r=>tuple(r,23)&&int(r[0],0,167)&&int(r[1],0,8)&&int(r[2],0,167)&&r.slice(3).every(v=>num(v,-1e6,1e6))&&validCoords(r[3],r[5])&&num(r[4],-20,200)&&num(r[8],-2000,2000)&&num(r[9],1,500)&&num(r[10],0,500)&&int(r[11],1,5)&&int(r[12],0,127)
 const validOwn=o=>realRecord(o)&&tuple(o.cool,5)&&o.cool.every(v=>num(v,0,180))&&tuple(o.bag,2)&&o.bag.every(v=>int(v,0,100))&&['cd','ch','xp','k','b','v','cn','bo','pr'].every(k=>num(o[k],0,10000))&&int(o.k,0,167)
@@ -3802,7 +3815,7 @@ function validSnapshot(m){
  (m.ad===null||realRecord(m.ad)&&validCoords(m.ad.x,m.ad.z)&&num(m.ad.landAt,0,7200)&&num(m.ad.expireAt,0,7200)&&typeof m.ad.landed==='boolean')&&
  validCTFSnapshot(m)&&(!own(m,'doors')||shortText(m.doors,4096)&&/^[01]*$/.test(m.doors))&&(!own(m,'crates')||arr(m.crates,4096)&&m.crates.every(v=>int(v,0,4096)))&&(!own(m,'pk')||arr(m.pk,512)&&m.pk.every(r=>tuple(r,3)&&validCoords(r[0],r[1])&&int(r[2],0,1)))
 }
-const validEnd=m=>typeof m.win==='boolean'&&int(m.total,1,33)&&int(m.place,1,m.total)&&int(m.kills,0,167)&&(!m.win||m.place===1)&&(!own(m,'ctf')||tuple(m.ctf,4)&&int(m.ctf[0],0,3)&&int(m.ctf[1],0,3)&&int(m.ctf[2],-1,1)&&['Time limit','Three captures','Sudden-death capture','Both teams eliminated'].includes(m.ctf[3])&&m.total===2&&m.win===(m.ctf[2]===0))
+const validEnd=m=>typeof m.win==='boolean'&&int(m.total,1,33)&&int(m.place,1,m.total)&&int(m.kills,0,167)&&(!m.win||m.place===1)&&(!own(m,'ctf')||tuple(m.ctf,4)&&int(m.ctf[0],0,3)&&int(m.ctf[1],0,3)&&int(m.ctf[2],-1,1)&&['Time limit','Three captures','Sudden-death capture','Both teams eliminated'].includes(m.ctf[3])&&m.total===2&&(m.ctf[2]===-1?!m.win:m.win===((m.team??0)===m.ctf[2]))&&(!own(m,'team')||int(m.team,0,1)))
 // Raw WebRTC frames are bounded before JSON decoding. Larger host snapshots are
 // split into ordered, small frames rather than using the library's binary decoder.
 const FRAME_LIMIT=4000,MAX_FRAME_PARTS=65,FRAME_WAIT=Symbol('pending frame')
@@ -3840,11 +3853,11 @@ function sendPacket(c,msg){
 
 // ---------- squad UI ----------
 const box=document.createElement('div');box.id='squadBox'
-box.innerHTML=`<div class="sqHead">SQUAD <small>PLAY WITH FRIENDS</small></div><label id="sqAliasRow">Display name <input id="squadAlias" maxlength="16" placeholder="Choose a nickname" onchange="setAlias(this.value)"></label><div id="sqBody"></div>`
+box.innerHTML=`<div id="publicQueue"><div class="sqHead">PUBLIC MULTIPLAYER · BETA</div><div id="publicBody"></div></div><div id="privateHead" class="sqHead">SQUAD <small>PLAY WITH FRIENDS</small></div><label id="sqAliasRow">Display name <input id="squadAlias" maxlength="16" placeholder="Choose a nickname" onchange="setAlias(this.value)"></label><div id="sqBody"></div>`
 document.querySelector('.queue .row').after(box);$('squadAlias').value=mastery.alias
 const css=document.createElement('style')
 css.textContent=`#squadBox{margin:10px 0 4px;padding:10px 12px;border-radius:12px;background:#06302b99;border:1px solid #ffffff22;font:13px/1.35 B,sans-serif;color:#eafff6}
-#squadBox .sqHead{font-weight:700;letter-spacing:.08em;color:#ffd53c;margin-bottom:6px}#squadBox .sqHead small{color:#9fd8c6;margin-left:6px;font-size:11px}
+#publicQueue{border-bottom:1px solid #ffffff25;padding-bottom:9px;margin-bottom:9px}#publicQueue .sqRow button{flex:1}#squadBox .sqHead{font-weight:700;letter-spacing:.08em;color:#ffd53c;margin-bottom:6px}#squadBox .sqHead small{color:#9fd8c6;margin-left:6px;font-size:11px}
 #squadBox .sqRow{display:flex;gap:6px;align-items:center}#squadBox input{flex:1;min-width:0;text-transform:uppercase;letter-spacing:.2em;font:700 15px B,monospace;padding:7px 8px;border-radius:8px;border:1px solid #ffffff44;background:#00000040;color:#fff}
 #squadBox button{padding:7px 10px;border-radius:8px;border:1px solid #ffffff44;background:#ffffff18;color:#fff;font:700 12px B,sans-serif;cursor:pointer;white-space:nowrap}#squadBox button.gold{background:#ffc52d;color:#10263a;border:0}
 #squadBox .code{font:800 26px B,monospace;letter-spacing:.09em;color:#ffd53c;user-select:all}#squadBox ul{list-style:none;margin:6px 0 0;padding:0}#squadBox li{padding:2px 0;color:#d8fff0}#squadBox li b{color:#ffd53c}
@@ -3854,7 +3867,14 @@ document.head.append(css)
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c])
 function toast(s){let t=$('sqToast');if(!t){t=document.createElement('div');t.id='sqToast';document.body.append(t)}t.textContent=s;t.hidden=false;clearTimeout(toast.k);toast.k=setTimeout(()=>t.hidden=true,3200)}
 function renderUI(){
- let b=$('sqBody'),go=document.querySelector('.queue .start')
+ let b=$('sqBody'),go=document.querySelector('.queue .start'),pub=$('publicBody'),publicActive=!!(NET.mm||NET.publicMatch);
+ $('queueTypeLabel').textContent=publicActive?'ONLINE':NET.active?'PRIVATE SQUAD':'VS BOTS';
+ $('publicQueue').hidden=!!(NET.active&&!publicActive);$('privateHead').hidden=$('sqAliasRow').hidden=b.hidden=publicActive;
+ if(publicActive){
+  pub.innerHTML=`<div class="sqRow"><span>${esc(mmLabel(NET.mm?.mode||NET.publicMatch?.mode))}</span><button onclick="NET.cancelPublic()">Cancel</button></div><div class="sqNote" role="status">${esc(NET.mm?.stage||'Public match connected')}</div>`;
+  go.disabled=true;go.style.opacity=.45;return;
+ }
+ pub.innerHTML=`<div class="sqRow"><button class="gold" onclick="NET.findPublic()" ${NET.connecting?'disabled':''}>Find online match</button></div><div class="sqNote" role="status">${esc(NET.mmMessage||'Face a real opponent. Bots fill empty slots.')}</div><div class="sqNote">Peer-to-peer • network addresses may be visible to opponents.</div>`;
  if(!NET.active){
   b.innerHTML=`<div class="sqRow"><button class="gold" onclick="NET.create()">Create squad</button><input id="sqCode" maxlength="8" placeholder="CODE" onkeydown="if(event.key=='Enter')NET.join(this.value)"><button onclick="NET.join($('sqCode').value)">Join</button></div>${NET.status?`<div class="sqNote ${NET.err?'sqErr':''}">${esc(NET.status)}</div>`:''}`
   go.disabled=false;go.style.opacity=''
@@ -3870,11 +3890,78 @@ function renderUI(){
  }
 }
 NET.renderUI=renderUI
+// Public queue: two anonymous human opponents, bots fill the remaining slots.
+// Private squad codes continue to work independently.
+const MM_ENDPOINT=['localhost','127.0.0.1','[::1]'].includes(location.hostname)?'/api/matchmaking':'https://primal-royale-squads.betterbulb5.chatgpt.site/api/matchmaking';
+const mmSleep=ms=>new Promise(r=>setTimeout(r,ms));
+const mmTicket=()=>Array.from(crypto.getRandomValues(new Uint8Array(24)),v=>v.toString(16).padStart(2,'0')).join('');
+function mmRequest(q,op,keepalive=false){
+ const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),6000);
+ return fetch(MM_ENDPOINT,{method:'POST',mode:'cors',credentials:'omit',cache:'no-store',referrerPolicy:'no-referrer',keepalive,signal:controller.signal,headers:{'Content-Type':'text/plain'},body:JSON.stringify({op,mode:q.mode,ticket:q.ticket})}).then(async r=>{if(!r.ok)throw Error('Queue unavailable');return r.json()}).finally(()=>clearTimeout(timer));
+}
+function mmActorIndex(slot,mode=NET.publicMatch?.mode){return NET.publicMatch&&slot===1?(mode==='ctf'?7:3):slot}
+function mmLabel(mode){return mode==='ctf'?'Castle Siege · 7v7':'Battle Royale · Trios'}
+function mmRestore(){
+ $('gameMode').disabled=false;$('mode').disabled=false;$('zone').disabled=false;$('ranked').disabled=false;
+ ctfChoose();
+}
+function mmStop(message='Search cancelled. You can play with bots or search again.'){
+ const q=NET.mm;if(q){q.cancelled=true;void mmRequest(q,'cancel',true).catch(()=>{})}
+ NET.mm=null;NET.publicMatch=null;NET.leaving=true;
+ try{NET.pendingPeer?.destroy();NET.peer?.destroy()}catch{}
+ Object.assign(NET,{active:false,host:false,client:false,connecting:false,hostConn:null,peer:null,pendingPeer:null,code:null,players:[],members:[],status:'',err:0});
+ store.set(null);NET.mmMessage=message;mmRestore();renderUI();
+}
+NET.cancelPublic=()=>mmStop();
+NET.findPublic=async function(){
+ if(playing||NET.mm||NET.active||NET.connecting)return;
+ if(typeof Peer==='undefined'||!window.crypto?.getRandomValues){NET.mmMessage='Online play is unavailable on this browser.';renderUI();return}
+ const q={mode:ctfSelected()?'ctf':'br',ticket:mmTicket(),began:performance.now(),cancelled:false,stage:'Searching for a real opponent…'};
+ NET.mm=q;NET.mmMessage='';NET.leaving=false;store.set(null);chooseRank(false);$('mode').selectedIndex=0;$('zone').selectedIndex=0;
+ $('mode').disabled=$('zone').disabled=$('gameMode').disabled=$('ranked').disabled=true;showPlayers();renderUI();ensureAudio();
+ try{
+  let assignment=null,deadline=performance.now()+24000;
+  while(!q.cancelled&&performance.now()<deadline){
+   const r=await mmRequest(q,'join');
+   if(q.cancelled||NET.mm!==q)return;
+   if(r.state==='matched'){
+    if(!validCode(r.code)||!['ctf','br'].includes(r.mode)||r.mode!==q.mode||!int(r.seat,0,1)||!(/^[a-f0-9]{48}$/.test(r.capability)))throw Error('Invalid queue response');
+    assignment=r;break;
+   }
+   if(r.state==='busy')throw Error('Queue busy');
+   if(r.state==='connecting'){q.stage='Opponent found · waiting for host…';deadline=Math.max(deadline,q.began+42000)}
+   else q.stage='Searching for a real opponent… '+Math.max(0,Math.ceil((deadline-performance.now())/1000))+'s';
+   renderUI();await mmSleep(1350);
+  }
+  if(q.cancelled||NET.mm!==q)return;
+  if(!assignment){mmStop('No opponent found yet. Try again or play with bots.');return}
+  NET.publicMatch={mode:assignment.mode,seat:assignment.seat,capability:assignment.capability,code:assignment.code};
+  q.stage='Opponent found · connecting…';renderUI();
+  if(assignment.seat===0)NET.create(assignment.code);else NET.join(assignment.code);
+  const connectedBy=performance.now()+32000;let ready=false;
+  while(!q.cancelled&&NET.mm===q&&performance.now()<connectedBy){
+   if(playing){NET.mm=null;return}
+   if(NET.err&&!NET.connecting&&!NET.active)throw Error('Connection failed');
+   if(assignment.seat===0&&NET.host&&NET.active&&!ready){const r=await mmRequest(q,'ready');if(r.state!=='ready')throw Error('Assignment expired');ready=true;q.stage='Opponent found · waiting for connection…';renderUI()}
+   if(assignment.seat===0&&NET.host&&NET.active&&NET.players.length===1){
+    q.stage='Opponent connected · starting match…';renderUI();await mmSleep(900);
+    if(q.cancelled||NET.mm!==q)return;
+    if(NET.players.length!==1)throw Error('Opponent disconnected');
+    NET.mm=null;NET.locked=true;void mmRequest(q,'cancel',true).catch(()=>{});start();toast('Online match • click to lock your mouse');return;
+   }
+   if(assignment.seat===1&&NET.client&&NET.active){q.stage='Opponent connected · starting match…';renderUI()}
+   await mmSleep(250);
+  }
+  if(!q.cancelled&&NET.mm===q)mmStop('Could not establish a peer connection. Try again or play with bots.');
+ }catch{if(NET.mm===q&&!q.cancelled)mmStop('Online matchmaking unavailable. Try again or play with bots.')}
+};
+
+NET.memberIndex=mmActorIndex;
 
 // keep Trios + casual while in a squad
 function forceSquadSettings(){
  if(!NET.active)return
- $('mode').selectedIndex=0;$('mode').disabled=true;$('gameMode').disabled=!!NET.client;ctfChoose();
+ $('mode').selectedIndex=0;$('mode').disabled=true;$('gameMode').disabled=!!NET.client||!!NET.publicMatch;if(NET.publicMatch){$('gameMode').value=NET.publicMatch.mode;$('zone').selectedIndex=0}ctfChoose();if(NET.publicMatch)$('zone').disabled=$('ranked').disabled=true;
  try{if(season?.ranked)chooseRank(false)}catch(e){}
  showPlayers?.()
 }
@@ -3883,20 +3970,20 @@ function forceSquadSettings(){
 NET.create=function(code){
  if(NET.active||NET.connecting||playing)return
  if(typeof Peer=='undefined'){NET.status='Multiplayer library failed to load.';NET.err=1;renderUI();return}
- code=validCode(code)?code:newCode();NET.connecting=true;NET.status='Creating squad…';NET.err=0;renderUI()
+ const publicAttempt=NET.publicMatch;code=validCode(code)?code:newCode();NET.connecting=true;NET.status='Creating squad…';NET.err=0;renderUI()
  let tries=0
  const open=()=>{
-  let p=new Peer(PREFIX+code,peerOpts)
+  let p=new Peer(PREFIX+code,peerOpts);NET.pendingPeer=p
   let opening=true;const openTimeout=setTimeout(()=>{if(opening&&!NET.active){opening=false;NET.connecting=false;try{p.destroy()}catch{};NET.status='Could not create squad. Try again.';NET.err=1;renderUI()}},15000)
   p.on('open',()=>{
-   if(!opening){try{p.destroy()}catch{};return}opening=false;clearTimeout(openTimeout)
+   if(!opening||publicAttempt&&NET.publicMatch!==publicAttempt){try{p.destroy()}catch{};return}opening=false;clearTimeout(openTimeout)
    Object.assign(NET,{peer:p,active:true,host:true,client:false,code,status:'',err:0,connecting:false,locked:false})
-   store.set({role:'host',code});refreshMembers();forceSquadSettings();renderUI()
+   if(!publicAttempt)store.set({role:'host',code});refreshMembers();forceSquadSettings();renderUI()
   })
   p.on('connection',c=>{if(NET.peer===p&&NET.host)hostAccept(c);else c.close()})
   p.on('error',e=>{
    if(opening){opening=false;clearTimeout(openTimeout)}
-   if(e.type=='unavailable-id'&&tries++<5){p.destroy();code=newCode();setTimeout(open,700);return}
+   if(!publicAttempt&&e.type=='unavailable-id'&&tries++<5){p.destroy();code=newCode();setTimeout(open,700);return}
    if(!NET.active){NET.connecting=false;p.destroy();NET.status='Could not create squad. Try again.';NET.err=1;store.set(null);renderUI()}
    else console.warn('peer',e)
   })
@@ -3921,11 +4008,11 @@ function hostAccept(c){
   let m=decodeFrame(wire,raw,false,performance.now())
   if(p){hostMsg(p,m);return}
   if(!spendRate(handshakeRate,performance.now(),3,5)||!boundedPacket(m,30,400,8)){close();return}
-  if(!only(m,['t','v','code','type','name','skin'])||m.t!=='hello'||m.v!==PROTOCOL||m.code!==NET.code||!validPick(m)){close();return}
+  if(!only(m,['t','v','code','type','name','skin',...(NET.publicMatch?['capability']:[])])||m.t!=='hello'||m.v!==PROTOCOL||m.code!==NET.code||!validPick(m)||NET.publicMatch&&m.capability!==NET.publicMatch.capability){close();return}
   if(!NET.active||!NET.host||!c.open||playing||NET.locked){reject('busy');return}
-  if(NET.players.length>=2){reject('full');return}
+  if(NET.players.length>=(NET.publicMatch?1:2)){reject('full');return}
   let slot=[1,2].find(s=>!NET.players.some(p=>p.slot===s))
-  p={conn:c,slot,type:m.type,name:cleanAlias(m.name)||'Friend '+slot,skin:m.skin,keys:Object.create(null),pressed:new Set,yaw:0,pitch:.19,actor:null,queue:[],snapN:0,lastInput:0,lastSeq:0,violations:0}
+  p={conn:c,slot,type:m.type,name:NET.publicMatch?'Player 2':cleanAlias(m.name)||'Friend '+slot,skin:m.skin,keys:Object.create(null),pressed:new Set,yaw:0,pitch:.19,actor:null,queue:[],snapN:0,lastInput:0,lastSeq:0,violations:0}
   done();NET.players.push(p);refreshMembers();toast(p.name+' joined the squad')
  })
 }
@@ -3954,8 +4041,9 @@ function hostMsg(p,m){
  if(m.t==='pick'){
   if(playing||!only(m,['t','type','name','skin'])||!validPick(m)){rejectInput(p);return}
   if(now-(p.lastPick||-1000)<150)return
-  p.lastPick=now;p.type=m.type;p.name=cleanAlias(m.name)||'Friend '+p.slot;p.skin=m.skin;refreshMembers()
+  p.lastPick=now;p.type=m.type;p.name=NET.publicMatch?'Player 2':cleanAlias(m.name)||'Friend '+p.slot;p.skin=m.skin;refreshMembers()
  }else if(m.t==='ping'){
+  if(NET.publicMatch)return;
   if(!only(m,['t','kind','x','z'])||!validPing(m)){rejectInput(p);return}
   if(!playing||!p.actor||p.actor.dead||!p.actor.landed||Math.hypot(m.x-p.actor.x,m.z-p.actor.z)>32||now-(p.lastPing||-1000)<650)return
   p.lastPing=now;NET.sendPing({kind:m.kind,x:clamp(m.x,-edge,edge),z:clamp(m.z,-edge,edge),from:p.name})
@@ -3969,7 +4057,7 @@ function hostMsg(p,m){
 }
 function refreshMembers(){
  if(!NET.host)return
- NET.members=[{name:mastery.alias||'Host',type:selected,skin:equippedSkin(selected),host:1,slot:0},...NET.players.map(p=>({name:p.name,type:p.type,skin:p.skin||0,slot:p.slot}))]
+ NET.members=[{name:NET.publicMatch?'Player 1':mastery.alias||'Host',type:selected,skin:equippedSkin(selected),host:1,slot:0},...NET.players.map(p=>({name:p.name,type:p.type,skin:p.skin||0,slot:p.slot}))]
  for(let p of NET.players)p.conn.open&&sendPacket(p.conn,{t:'lobby',code:NET.code,members:NET.members.map(m=>({...m,you:m.slot==p.slot?1:0}))})
  NET.members[0].you=1;renderUI()
 }
@@ -3977,7 +4065,7 @@ NET.refreshMembers=refreshMembers
 NET.sendToHost=m=>NET.client&&sendPacket(NET.hostConn,m)
 NET.sendPing=function(msg){receiveSquadPing(msg);for(let p of NET.players)if(p.conn.open)sendPacket(p.conn,{t:'ping',kind:msg.kind,x:msg.x,z:msg.z,from:cleanAlias(msg.from)||'Host'})}
 const _pick=window.pick
-if(_pick)window.pick=function(d){let r=_pick.apply(this,arguments);if(NET.host)refreshMembers();if(NET.client)NET.sendToHost?.({t:'pick',type:selected,name:mastery.alias,skin:equippedSkin(selected)});return r}
+if(_pick)window.pick=function(d){let r=_pick.apply(this,arguments);if(NET.host)refreshMembers();if(NET.client)NET.sendToHost?.({t:'pick',type:selected,name:NET.publicMatch?'Player 2':mastery.alias,skin:equippedSkin(selected)});return r}
 
 // host: start / deploy hooks
 const _setup=window.setup
@@ -3993,14 +4081,14 @@ window.deploy=function(){
 }
 function attachRemotes(){
  for(let p of NET.players){
-  let a=actors.find(o=>o.index==p.slot&&o.id===0)
-  p.actor=a||null;if(a){a.remote=p;if(warm===0)p.kills=0;if(ctf){p.yaw=-pi/2;p.pitch=.16}}
+  let a=actors.find(o=>o.index===mmActorIndex(p.slot)&&o.id===(NET.publicMatch?1:0))
+  p.actor=a||null;if(a){a.remote=p;if(warm===0)p.kills=0;if(ctf){p.yaw=a.id===0?-pi/2:pi/2;p.pitch=.16}}
  }
 }
 function roster(){return actors.map(a=>[a.index,a.t,a.id,r1(a.x),r1(a.z)])}
 function sendRoster(kind){
  let ros=roster()
- for(let p of NET.players)if(p.conn.open)sendPacket(p.conn,{t:kind,seed:NET.seed,flood,roster:ros,me:p.slot,warm,...(ctf?{ctf:true}:{})})
+ for(let p of NET.players)if(p.conn.open)sendPacket(p.conn,{t:kind,seed:NET.seed,flood,roster:ros,me:mmActorIndex(p.slot),warm,...(ctf?{ctf:true}:{}),...(NET.publicMatch?{public:true}:{})})
 }
 
 // host: run a remote friend's update with their inputs/camera swapped in
@@ -4083,12 +4171,19 @@ wrap('burst',()=>inHit)
 {const orig=window.recordOut;window.recordOut=function(b,source){
  let saved=me;if(NET.host&&actors[0])me=actors[0];try{orig(b,source)}finally{me=saved}
  let k=b.knockedBy||source?.owner||source
- if(NET.host&&!warm&&k?.remote&&b.t<8&&b.id!==0&&k.id===0)k.remote.kills=(k.remote.kills||0)+1
+ if(NET.host&&!warm&&k?.remote&&b.t<8&&b.id!==k.id)k.remote.kills=(k.remote.kills||0)+1
 }}
 NET.sendCTFEnd=function(s){
- for(let p of NET.players)if(p.conn.open)sendPacket(p.conn,{t:'end',win:s.winner===0,place:s.winner===0?1:2,total:2,kills:Math.min(167,p.kills||0),ctf:[s.score[0],s.score[1],s.winner,s.reason]})
+ for(let p of NET.players)if(p.conn.open)sendPacket(p.conn,{t:'end',win:s.winner===(p.actor?.id??0),place:s.winner===(p.actor?.id??0)?1:2,total:2,kills:Math.min(167,p.kills||0),ctf:[s.score[0],s.score[1],s.winner,s.reason],team:p.actor?.id??0})
 }
-function sendEnd(win,place){for(let p of NET.players)if(p.conn.open)sendPacket(p.conn,{t:'end',win,place,total:teams.length,kills:p.kills||0})}
+function sendEnd(win,place){
+ const liveTeams=new Set(actors.filter(a=>a.t<8&&!a.dead).map(a=>a.id));
+ for(let p of NET.players)if(p.conn.open){
+  const won=NET.publicMatch?liveTeams.size===1&&liveTeams.has(p.actor?.id):win;
+  const rank=NET.publicMatch?(won?1:NET.publicPlaces?.get(p.actor?.id)||Math.max(2,Math.min(teams.length,liveTeams.size+1))):place;
+  sendPacket(p.conn,{t:'end',win:won,place:rank,total:teams.length,kills:p.kills||0});
+ }
+}
 {const orig=window.endMatch;window.endMatch=function(n,survived){
  if(NET.host&&playing){let s=survived??!me.dead,win=s&&n===1;sendEnd(win,win?1:Math.min(teams.length,Math.max(2,n+(s?0:1))))}
  return orig.apply(this,arguments)
@@ -4113,7 +4208,7 @@ function hostSnapshot(){
   p.snapN++
   let rows=[]
   for(let a of actors){
-   if(isCTF||a.id===0||a.t<8&&dist(a,me2)<170||dist(a,me2)<115||a.t<8&&!a.landed)rows.push(actorRow(a))
+   if(isCTF||a.id===me2.id||a.t<8&&dist(a,me2)<170||dist(a,me2)<115||a.t<8&&!a.landed)rows.push(actorRow(a))
   }
   let hs=helpers.filter(h=>!h.dead&&dist(h,me2)<110).map(h=>[tag(h),h.decoy?h.owner.t:9,r2(h.x),r2(h.y),r2(h.z),r2(h.face),r1(h.speed||0)])
   let sh=shots.filter(o=>dist(o.m.position,me2)<100).map(o=>[tag(o),r2(o.m.position.x),r2(o.m.position.y),r2(o.m.position.z),r2(o.v.x),r2(o.v.y),r2(o.v.z),o.kind,o.a.index])
@@ -4147,22 +4242,22 @@ NET.join=function(code){
  if(NET.active||NET.connecting||playing)return
  if(typeof Peer==='undefined'){NET.status='Multiplayer library failed to load.';NET.err=1;renderUI();return}
  NET.connecting=true;NET.leaving=false;NET.status='Joining '+code+'…';NET.err=0;renderUI()
- let p=new Peer(peerOpts),c=null,accepted=false,finished=false,wire={}
+ const publicAttempt=NET.publicMatch;let p=new Peer(peerOpts),c=null,accepted=false,finished=false,wire={};NET.pendingPeer=p
  const fail=(message,reconnect=false)=>{
-  if(finished)return;finished=true;NET.connecting=false
+  if(finished)return;finished=true;if(publicAttempt&&NET.publicMatch!==publicAttempt){try{p.destroy()}catch{};return}NET.connecting=false
   const wasActive=NET.client&&NET.peer===p
   if(wasActive){NET.active=NET.client=false;NET.hostConn=null}
   try{p.destroy()}catch{}
   if(playing&&wasActive){show('<div class="finish"><small>SQUAD</small><h2>Host disconnected</h2><p>The match connection ended.</p><button class="gold" onclick="location.reload()">Back to lobby ›</button></div>');playing=false;document.exitPointerLock?.();$('hud').hidden=true;return}
   $('mode').disabled=false;$('gameMode').disabled=false;ctfChoose();NET.status=message;NET.err=1;renderUI()
-  if(reconnect&&accepted&&!NET.leaving&&(NET.retry=(NET.retry||0)+1)<=12){setTimeout(()=>{if(!NET.active&&!NET.connecting&&!NET.leaving)NET.join(code)},3000)}
+  if(!publicAttempt&&reconnect&&accepted&&!NET.leaving&&(NET.retry=(NET.retry||0)+1)<=12){setTimeout(()=>{if(!NET.active&&!NET.connecting&&!NET.leaving)NET.join(code)},3000)}
   else store.set(null)
  }
  const timeout=setTimeout(()=>{if(!accepted)fail('Could not join. Check the code and ask the host to refresh.')},24000)
  p.on('open',()=>{
-  if(finished)return
+  if(finished||publicAttempt&&NET.publicMatch!==publicAttempt)return
   c=p.connect(PREFIX+code,{reliable:true,serialization:'raw'})
-  c.on('open',()=>{if(!finished)sendPacket(c,{t:'hello',v:PROTOCOL,code,type:selected,name:mastery.alias,skin:equippedSkin(selected)})})
+  c.on('open',()=>{if(!finished)sendPacket(c,{t:'hello',v:PROTOCOL,code,type:selected,name:NET.publicMatch?'Player 2':mastery.alias,skin:equippedSkin(selected),...(publicAttempt?{capability:publicAttempt.capability}:{})})})
   c.on('data',raw=>{
    if(finished)return
    if(!spendRate(wire,performance.now(),1200,1500)){fail('Disconnected: too much network data.');return}
@@ -4174,7 +4269,7 @@ NET.join=function(code){
     if(m.t!=='lobby'||m.code!==code||!validLobby(m)){fail('Invalid squad response.');return}
     accepted=true;clearTimeout(timeout);NET.retry=0;resetClientSecurity()
     Object.assign(NET,{peer:p,hostConn:c,active:true,client:true,host:false,code,status:'',err:0,connecting:false})
-    NET.members=m.members;store.set({role:'client',code});forceSquadSettings();renderUI();return
+    NET.members=publicAttempt?m.members.map(v=>({...v,name:v.slot===0?'Player 1':'Player 2'})):m.members;if(!publicAttempt)store.set({role:'client',code});forceSquadSettings();renderUI();return
    }
    if(NET.hostConn===c&&NET.client){try{clientMsg(m,fail)}catch{NET.leaving=true;store.set(null);fail('Disconnected: invalid squad data.')}}
   })
@@ -4193,13 +4288,13 @@ function resetClientSecurity(){clientGuard={violations:0};lastSeq=0;clientInputS
 function clientMsg(m,fail){
  const bad=()=>{if(++clientGuard.violations>=12){NET.leaving=true;store.set(null);fail('Disconnected: invalid squad data.')}}
  if(!spendRate(clientGuard,performance.now(),45,100)||!boundedPacket(m,32000,260000,4096)){bad();return}
- if(m.t==='lobby'){if(m.code!==NET.code||!validLobby(m)){bad();return}NET.members=m.members;renderUI()}
+ if(m.t==='lobby'){if(m.code!==NET.code||!validLobby(m)){bad();return}NET.members=NET.publicMatch?m.members.map(v=>({...v,name:v.slot===0?'Player 1':'Player 2'})):m.members;renderUI()}
  else if(m.t==='removed'||m.t==='full'||m.t==='busy'){NET.leaving=true;store.set(null);fail(m.t==='removed'?'The host removed you.':'The squad is unavailable.')}
- else if(m.t==='ping'){if(!validPing(m)||!validAlias(m.from)){bad();return}if(playing)receiveSquadPing(m)}
- else if(m.t==='start'){if(clientPhase!=='lobby'||!validRoster(m)){bad();return}clientGuard.ctf=m.ctf===true;clientPhase=clientGuard.ctf?'match':'warmup';clientStart(m)}
- else if(m.t==='deploy'){if(clientPhase!=='warmup'||m.ctf===true||!validRoster(m)||m.me!==NET.myIndex||m.seed!==NET.seed){bad();return}clientPhase='match';clientDeploy(m)}
- else if(m.t==='s'){if(!playing||!['warmup','match'].includes(clientPhase)||!validSnapshot(m)||!!m.ctf!==!!clientGuard.ctf||!m.a.some(r=>r[0]===NET.myIndex&&r[1]===me.t&&r[2]===0)||m.a.some(r=>{let a=byIndex.get(r[0]);return !a||a.t!==r[1]||a.id!==r[2]})){bad();return}if(m.seq<=lastSeq)return;lastSeq=m.seq;lastSnap=m;applySnap(m)}
- else if(m.t==='end'){if(clientPhase!=='match'||!validEnd(m)||!!m.ctf!==!!clientGuard.ctf){bad();return}clientPhase='ended';clientEnd(m)}
+ else if(m.t==='ping'){if(NET.publicMatch||!validPing(m)||!validAlias(m.from)){bad();return}if(playing)receiveSquadPing(m)}
+ else if(m.t==='start'){if(clientPhase!=='lobby'||!validRoster(m)||!!m.public!==!!NET.publicMatch||NET.publicMatch&&(m.ctf===true)!==(NET.publicMatch.mode==='ctf')){bad();return}clientGuard.ctf=m.ctf===true;clientPhase=clientGuard.ctf?'match':'warmup';clientStart(m)}
+ else if(m.t==='deploy'){if(clientPhase!=='warmup'||m.ctf===true||!validRoster(m)||!!m.public!==!!NET.publicMatch||m.me!==NET.myIndex||m.seed!==NET.seed){bad();return}clientPhase='match';clientDeploy(m)}
+ else if(m.t==='s'){if(!playing||!['warmup','match'].includes(clientPhase)||!validSnapshot(m)||!!m.ctf!==!!clientGuard.ctf||!m.a.some(r=>r[0]===NET.myIndex&&r[1]===me.t&&r[2]===(NET.publicMatch?1:0))||m.a.some(r=>{let a=byIndex.get(r[0]);return !a||a.t!==r[1]||a.id!==r[2]})){bad();return}if(m.seq<=lastSeq)return;lastSeq=m.seq;lastSnap=m;applySnap(m)}
+ else if(m.t==='end'){if(clientPhase!=='match'||!validEnd(m)||!!m.ctf!==!!clientGuard.ctf||m.ctf&&(m.team??0)!==(NET.publicMatch?1:0)){bad();return}clientPhase='ended';clientEnd(m)}
  else bad()
 }
 function buildActors(ros,reuse){
@@ -4216,7 +4311,7 @@ function clientStart(m){
  buildActors(m.roster,false)
  me=byIndex.get(m.me)||actors[0];NET.myIndex=m.me
  ship.visible=false;cam.clearViewOffset();scene.fog.density=.006
- playing=true;kills=0;progressAwarded=false;if(ctf){yaw=-pi/2;pitch=.16;warm=0;air=aboard=false;ctfMountHUD();finishTutorial();say('Capture the enemy flag!')}else beginTutorial();ensureAudio()
+ playing=true;kills=0;progressAwarded=false;if(ctf){yaw=me.id===0?-pi/2:pi/2;pitch=.16;warm=0;air=aboard=false;ctfMountHUD();finishTutorial();say('Capture the enemy flag!')}else beginTutorial();ensureAudio();if(NET.publicMatch)NET.mm=null
  lock();toast('Match starting • click to lock your mouse')
 }
 function clientDeploy(m){
@@ -4244,7 +4339,7 @@ const orig=n=>window[n]._orig||window[n]
 function playEvent([name,args]){
  try{
   if(!validEvent([name,args]))return
-  if(name=='say'){say(htmlSafe(args));return}
+  if(name=='say'){if(!NET.publicMatch)say(htmlSafe(args));return}
   if(name=='levelup'){pulse(me,gold,5);sparks(me,gold,16);tone(600+args[0]*110,.35);say('LEVEL '+args[0]+'  •  '+kits[me.t][args[0]-1]+' unlocked');return}
   if(name=='ouch'){$('hud').style.boxShadow='inset 0 0 90px #ff2c40';me.last=time;tone(105);return}
   if(name=='eat'){let [x,z,i]=args,best=null,bd=.6;nearbyFruit({x,z},2,f=>{let d=Math.hypot(f.x-x,f.z-z);if(d<bd){bd=d;best=f}});if(best){best.bin.delete(best);let tail=fruit.pop();if(tail!==best){fruit[best.index]=tail;tail.index=best.index}if(i==me.index)tone(best.heal===15?828:670)}return}
@@ -4335,10 +4430,11 @@ function clientTick(dt){
  yaw+=((keys.ArrowLeft||0)-(keys.ArrowRight||0))*dt*2.6
  // camera
  let viewer=me
- if(me.dead&&(!ctf||ctf.overtime)){let f=actors.find(a=>a.id===0&&!a.dead&&a.landed);if(f)viewer=f}
+ if(me.dead&&(!ctf||ctf.overtime)){let f=actors.find(a=>a.id===me.id&&!a.dead&&a.landed)||(!ctf&&NET.publicMatch?actors.find(a=>a.id===0&&!a.dead&&a.landed):null);if(f)viewer=f}
  if(aboard){let z=routeStart-flight*flightSpeed;cam.position.set(0,flightHeight+12,z+21);cam.lookAt(0,flightHeight-16,z-22)}
  else if(air)flightCamera()
  else{let m0=me;me=viewer;try{camera(dt)}finally{me=m0}}
+ if(NET.publicMatch&&!ctf)watching=me.dead&&viewer!==me?viewer:null;
  targets=[...actors,...helpers,...crates]
  // local-only visuals
  for(let s of shots){s.m.position.addScaledVector(s.v,dt);missileFrame(s)}
@@ -4365,13 +4461,13 @@ function clientEnd(m){
  show(`<div class="finish"><small>${m.win?'★ &nbsp; VICTORY':'THE WILD ISLES'} &nbsp; / &nbsp; #${m.place} OF ${m.total} SQUADS</small>
  ${m.win?'<div class="winner">APEX<br>PREDATOR</div>':'<h2>Squad eliminated</h2>'}
  <p>${names[me.t]} · Level ${me.lv} · ${m.kills} elimination${m.kills==1?'':'s'} · ${Math.floor(time/60)}m ${Math.floor(time%60)}s</p>
- <p>Squad ${NET.code} · you'll rejoin the lobby automatically</p>
+ <p>${NET.publicMatch?'Public match · Find a new opponent from the lobby':'Squad '+NET.code+' · you will rejoin the lobby automatically'}</p>
  ${award}
  <button class="gold" onclick="location.reload()">Back to lobby &nbsp; ›</button></div>`)
 }
 // client: never pause the shared match; Leave still works from the pause menu
 // ---------- boot ----------
-addEventListener('pagehide',()=>{try{NET.peer?.destroy()}catch(e){}})
+addEventListener('pagehide',()=>{if(NET.mm&&!playing)void mmRequest(NET.mm,'cancel',true).catch(()=>{});try{NET.pendingPeer?.destroy();NET.peer?.destroy()}catch(e){}})
 renderUI()
 let saved=store.get()
 if(saved?.role==='host')NET.create(saved.code)
