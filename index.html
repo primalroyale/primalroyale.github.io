@@ -187,7 +187,7 @@ nav button:hover{background-color:#ffffff12;transform:skew(-12deg)}
 .item{position:relative;display:flex;align-items:center;justify-content:space-around;gap:4px;background:#0b2036ec;border-radius:9px;border:2px solid #62faab;padding:8px 5px;color:#fff;box-shadow:0 3px 0 #021730a8;font:clamp(13px,1.27vw,20px) B;text-transform:uppercase;line-height:1;flex:1}
 .item+.item{border-color:#4ce7ff}.item.empty{border-color:#869bad;opacity:.84}.item.empty svg{filter:grayscale(.75);opacity:.66}.item.spent{border-color:white;box-shadow:0 0 18px #99ffff}
 .item kbd{position:absolute;top:-10px;left:5px;background:#f4fbff;color:#0e2239;border-radius:4px;text-shadow:none;width:18px;text-align:center;font:15px B}
-.item svg{width:clamp(22px,2.63vw,42px)}.item small{display:block;font:clamp(11px,1vw,16px) B;letter-spacing:0;color:#9ddbb7}.item+.item small{color:#8ddffc}.item b{font:clamp(15px,1.65vw,23px) B;color:white}
+.item svg{width:clamp(22px,2.63vw,42px)}.item small{white-space:normal;line-height:1.25;display:block;font:clamp(11px,1vw,16px) B;letter-spacing:0;color:#9ddbb7}.item+.item small{color:#8ddffc}.item b{font:clamp(15px,1.65vw,23px) B;color:white}
 #stats{width:27%;max-width:415px}
 @media(max-width:1010px){.item div{display:none}#hotbar{width:auto}.item{padding:9px}.item svg{width:30px}}
 @media(max-height:530px){#hotbar{bottom:calc(5% + 100px)}}
@@ -770,6 +770,96 @@ gl_FragColor=vec4(c,1.);
 }`}))
 sky.frustumCulled=false;sky.renderOrder=-1;scene.add(sky);mapSky=sky;applyLighting()
 }
+// Original stylized Wild Isles transport. Built in world space, no external assets.
+function buildTransport(root){
+ if(root.userData.transport)return;
+ root.clear();const transport=group(root);root.userData.transport=transport;
+ const metal=0xe3e8df,ivory=0xf9edc9,navy=0x173b50,teal=0x167a83,aqua=0x48e5df,amber=0xf4b638,dark=0x123040;
+ const mats=new Map();
+ const material=(c,emissive=false)=>{
+  const key=c+':'+emissive;if(!mats.has(key))mats.set(key,new T.MeshStandardMaterial({color:c,roughness:emissive?.28:.63,metalness:emissive?.18:.21,emissive:emissive?c:0,emissiveIntensity:emissive?.55:0,side:T.DoubleSide}));
+  return mats.get(key)
+ };
+ const mesh=(g,geometry,c,x=0,y=0,z=0,glow=false)=>{const m=new T.Mesh(geometry,material(c,glow));g.add(m);m.position.set(x,y,z);return m};
+ const box=(g,c,x,y,z,w,h,d)=>mesh(g,new T.BoxGeometry(w,h,d),c,x,y,z);
+ const orb=(g,c,x,y,z,w,h,d,glow=false)=>{let m=mesh(g,new T.SphereGeometry(1,16,12),c,x,y,z,glow);m.scale.set(w,h,d);return m};
+ const cylinder=(g,c,x,y,z,r1,r2,len)=>{const m=mesh(g,new T.CylinderGeometry(r1,r2,len,24),c,x,y,z);m.rotation.x=pi/2;return m};
+ const rim=(g,c,x,y,z,r,t=.09,glow=false)=>mesh(g,new T.TorusGeometry(r,t,8,32),c,x,y,z,glow);
+ // Rounded cross sections sculpt the blunt cockpit, spacious cabin, and raised tail.
+ const sections=[[-12.6,.08,.08,1.7],[-11.8,.91,.82,1.7],[-10,1.9,1.7,1.65],[-7.6,2.45,1.98,1.7],[-3.4,2.64,2.04,1.7],[3.5,2.64,2.04,1.7],[6.8,2.4,1.87,1.83],[9.5,1.55,1.17,2.25],[12,.62,.57,2.95],[12.8,.06,.06,3.12]];
+ const points=[],idx=[],colors=[],sides=32;
+ for(const [z,w,h,cy] of sections)for(let i=0;i<sides;i++){
+  const a=2*pi*i/sides,s=S(a);points.push(C(a)*w,cy+s*h,z);
+  const c=new T.Color(z<-7.6&&z>-11.8&&s>.45?dark:s<-.25?navy:s<.07?teal:s<.16?amber:ivory);colors.push(c.r,c.g,c.b)
+ }
+ for(let j=0;j<sections.length-1;j++)for(let i=0;i<sides;i++){
+  const a=j*sides+i,b=j*sides+(i+1)%sides,c=(j+1)*sides+(i+1)%sides,d=(j+1)*sides+i;idx.push(a,b,c,a,c,d)
+ }
+ const hull=new T.BufferGeometry();hull.setAttribute('position',new T.Float32BufferAttribute(points,3));hull.setAttribute('color',new T.Float32BufferAttribute(colors,3));hull.setIndex(idx);hull.computeVertexNormals();transport.add(new T.Mesh(hull,new T.MeshStandardMaterial({vertexColors:true,metalness:.21,roughness:.68,side:T.DoubleSide})));
+ // Swept, thick, tapered wing and tail panels, with visible leading/trailing surfaces.
+ const wing=(g,pts,c,thickness=.23)=>{
+  const n=pts.length,verts=[...pts.flatMap(p=>[p[0],p[1]+thickness,p[2]]),...pts.flatMap(p=>[p[0],p[1]-thickness,p[2]])],ix=[];
+  for(let i=1;i<n-1;i++){ix.push(0,i,i+1,n,n+i+1,n+i)}
+  for(let i=0;i<n;i++){let j=(i+1)%n;ix.push(i,j,n+j,i,n+j,n+i)}
+  let geo=new T.BufferGeometry;geo.setAttribute('position',new T.Float32BufferAttribute(verts,3));geo.setIndex(ix);geo.computeVertexNormals();return mesh(g,geo,c)
+ };
+ const fans=[],streaks=[],beacons=[];
+ for(const s of [-1,1]){
+  const mirror=p=>p.map(([x,y,z])=>[s*x,y,z]);
+  wing(transport,mirror([[1.8,2.15,-4.1],[7.2,2.25,-2.8],[16,3.02,1.5],[16.8,3.12,3.5],[12.9,2.85,4.5],[1.8,2.15,4.9]]),metal,.27);
+  wing(transport,mirror([[2.1,2.48,-3.85],[7.2,2.56,-2.5],[15.85,3.33,1.74],[15.2,3.32,2.38],[7.1,2.56,-1.7],[2.1,2.48,-2.5]]),teal,.055);
+  wing(transport,mirror([[12.4,3.04,0],[16.05,3.32,1.6],[16.8,3.43,3.53],[15.25,3.29,4.05],[12.3,3.05,1.3]]),amber,.055);
+  wing(transport,mirror([[2.6,2.44,3.1],[12.3,3.1,3.0],[12.9,3.1,4.52],[2.7,2.44,4.87]]),navy,.07);
+  wing(transport,mirror([[.45,3.25,8.5],[5.9,4.12,10.1],[6.6,4.17,12.0],[.4,3.25,12.0]]),metal,.20);
+  wing(transport,mirror([[4.6,4.37,9.75],[5.9,4.44,10.13],[6.6,4.45,12.0],[4.6,4.3,12.0]]),amber,.055);
+  // Two glossy engine nacelles per wing and animated turbine discs.
+  for(const [x,y,z] of [[6.15,1.45,-.9],[11,2.04,1.18]]){
+   const e=group(transport,s*x,y,z),r=x<8?1.32:1.1;
+   box(e,navy,0,.58,0,.66,1.04,1.98);
+   cylinder(e,teal,0,0,0,r*.91,r,4.3);orb(e,metal,0,0,-1.12,r,r,2.48);
+   cylinder(e,navy,0,0,-2.19,r*.82,r*.82,.26);rim(e,amber,0,0,-2.36,r*.88,.115);
+   cylinder(e,dark,0,0,-2.35,r*.72,r*.72,.08);
+   const fan=group(e,0,0,-2.43);fans.push(fan);orb(fan,amber,0,0,-.1,r*.22,r*.22,.16);
+   for(let i=0;i<9;i++){
+    const blade=group(fan);blade.rotation.z=i*2*pi/9;const b=box(blade,metal,0,r*.47,0,r*.12,r*.61,.075);b.rotation.z=.28;
+   }
+   cylinder(e,navy,0,0,2.18,r*.67,r*.91,.85);rim(e,aqua,0,0,2.7,r*.57,.10,true);
+   const trail=new T.Mesh(new T.ConeGeometry(r*.78,15,12,1,true),new T.MeshBasicMaterial({color:0xd3f8ff,transparent:true,opacity:.12,depthWrite:false,side:T.DoubleSide}));trail.rotation.x=pi/2;trail.position.z=9.5;e.add(trail);streaks.push(trail);
+  }
+  // Side windows have a glossy inset, bright trim and a row of rivets.
+  for(let i=0;i<7;i++){
+   const z=-5.25+i*1.3,window=orb(transport,navy,s*2.52,2.42,z,.11,.34,.39);
+   orb(transport,0x7dd4e2,s*2.60,2.49,z-.07,.045,.22,.27);
+  }
+  for(let i=0;i<2;i++){const pane=orb(transport,0x32788e,s*(1.22+i*.41),2.71-i*.14,-10.0+i*.62,.42,.16,.57);pane.rotation.y=s*.26;pane.rotation.x=-.24;}
+  const door=box(transport,navy,s*2.52,1.55,4.35,.10,1.57,1.01);door.rotation.z=s*.02;
+  box(transport,amber,s*2.59,1.59,4.11,.08,.075,.24);
+  box(transport,metal,s*2.58,.8,4.35,.1,.08,1.07);
+  const nav=orb(transport,s<0?0xff554b:0x37f0ab,s*16.7,3.39,3.4,.22,.15,.37,true);beacons.push(nav);
+ }
+ // Main vertical tailfin, two-tone rear stabilizer, upper beacon, and aft cargo ramp.
+ const finShape=new T.Shape();finShape.moveTo(7.4,3.15);finShape.lineTo(9.6,7.9);finShape.lineTo(11.1,7.9);finShape.lineTo(12.5,3.2);finShape.closePath();
+ const fin=mesh(transport,new T.ExtrudeGeometry(finShape,{depth:.42,bevelEnabled:true,bevelSize:.08,bevelThickness:.06,bevelSegments:1,steps:1}),teal);fin.rotation.y=-pi/2;fin.position.x=.21;
+ box(transport,amber,0,7.75,10.38,.55,.25,1.58);const beacon=orb(transport,0xff683e,0,8.03,10.38,.18,.14,.23,true);beacons.push(beacon);
+ const ramp=box(transport,navy,0,2.35,10.45,2.26,1.56,.17);ramp.rotation.x=-.38;
+ for(let i=0;i<5;i++)box(transport,amber,-.83+i*.415,2.43,10.53,.22,.11,.035).rotation.z=-.6;
+ // Original gold paw emblem across the dorsal hull.
+ const emblem=group(transport,0,3.78,.8);orb(emblem,amber,0,.02,.15,.61,.055,.47);
+ for(let i=0;i<4;i++)orb(emblem,amber,-.67+i*.44,.02,-.52-Math.sin(i*pi/3)*.16,.17,.05,.23);
+ root.userData.fans=fans;root.userData.streaks=streaks;root.userData.beacons=beacons;
+ transport.rotation.z=.022;
+}
+function animateTransport(root,t,tier=2){
+ if(!root.visible||!root.userData.transport)return;
+ const u=root.userData;u.transport.rotation.z=.026*S(t*.95);u.transport.position.y=.12*S(t*1.2);
+ for(let i=0;i<u.fans.length;i++)u.fans[i].rotation.z=t*(i%2?22:-23);
+ for(let i=0;i<u.streaks.length;i++){let m=u.streaks[i];m.visible=tier>0;m.material.opacity=.075+.035*S(t*4+i);}
+ for(let i=0;i<u.beacons.length;i++)u.beacons[i].material.emissiveIntensity=.4+.9*Math.pow(Math.max(0,S(t*3+i)),7);
+}
+function transportCamera(z){
+ cam.position.set(13.5,flightHeight+14,z+32);cam.lookAt(0,flightHeight+1.7,z-3.0);cam.fov=61;cam.updateProjectionMatrix()
+}
+
 function island(){
 makeIslandSky();
 for(let k=0;k<=N;k++)for(let i=0;i<=N;i++)heights[i+k*row]=baseHeight(i-half,k-half)
@@ -808,11 +898,7 @@ scene.add(staticMesh);batchWorld(staticMesh)
 for(let i=0;i<2100;i++){let p=freePoint(rand(5-edge,edge-5),rand(5-edge,edge-5),8);if(!indoors({...p,y:0}))food(p.x,p.z,R()<.16?3:1)}
 for(let [n,x,z] of places)for(let i=0;i<25;i++){let p=freePoint(x,z,29);food(p.x,p.z,i%3?1:3)}
 for(let home of homes)for(let i=0;i<3;i++){let p=freePoint(home.x,home.z,14);food(p.x,p.z,i==0?3:1)}
-part(ship,0xe5411b,0,1,0,2.4,2,6,4);part(ship,ink,0,1.4,-3.7,2.24,1.6,2.9,4)
-part(ship,0xffac1b,0,1,0,10,.35,2,1)
-for(let s of [-1,1]){
-part(ship,0xef3e22,s*5,1,0,1.3,1.3,3,4);part(ship,0x21f9ff,s*5,1,3,1,.98,1.9,4)
-part(ship,0xffb020,s*1.55,2.8,4,.24,2,1.4,1).rotation.x=.45}
+buildTransport(ship)
 }
 function freePoint(x,z,r){
 let p;for(let k=0;k<36;k++){p={x:clamp(x+rand(-r,r),3-edge,edge-3),z:clamp(z+rand(-r,r),3-edge,edge-3),y:0};if(!solid(p.x,p.z,ground(p.x,p.z),1)&&!indoors(p))return p}
@@ -848,10 +934,11 @@ let key=fruitKey(Math.floor(x/16),Math.floor(z/16))
 if(!fruitGrid.has(key))fruitGrid.set(key,new Set())
 let bin=fruitGrid.get(key),f={x,z,v,m,y:0,heal:v>1?15:5,index:fruit.length,bin}
 bin.add(f);fruit.push(f)}
-function shard(x,z){let m=group(null,x,ground(x,z)+.9,z)
-for(let s of [-1,1])part(m,s>0?0x32edff:0x0a8cff,0,s*.32,0,.51,.33,.51,3).rotation.x=s>0?0:pi
-part(m,0xe3ffff,0,0,0,.72,.72,.72,5).rotation.x=pi/2
-pickups.push({x,z,y:0,m,slot:1})}
+function shard(x,z,amount=25){let m=group(null,x,ground(x,z)+.9,z),large=amount===50,size=large?1.3:1
+for(let d of [-1,1])part(m,d>0?0x32edff:0x0a8cff,0,d*.32*size,0,.51*size,.33*size,.51*size,3).rotation.x=d>0?0:pi
+part(m,0xe3ffff,0,0,0,.72*size,.72*size,.72*size,5).rotation.x=pi/2
+if(large){for(let y of [-.29,.29])part(m,0x7dffff,0,y,0,.76,.76,.76,5).rotation.x=pi/2;part(m,0xffce4e,0,.75,0,.14,.14,.14,4)}
+pickups.push({x,z,y:0,m,slot:1,amount})}
 
 
 // A single footprint controls the art, wall colliders, floor, map and landing clearance.
@@ -955,7 +1042,11 @@ function hut(x,z,j,loot,kind){
 }
 function crateAt(x,z,h){
  let m=group(scene,x,h+.98,z)
- part(m,0x214864,0,0,0,1.04,.94,1.04,1)
+ part(m,0x143748,0,0,0,1.04,.94,1.04,1)
+ part(m,0x49687b,0,.96,0,1.12,.14,1.12,1)
+ part(m,0x21cbd3,0,1.12,0,.77,.05,.77,1)
+ part(m,0xffd361,0,1.18,0,.27,.045,.27,1).rotation.y=pi/4
+ for(let x of [-.77,.77])for(let z of [-.77,.77])part(m,0x8ff8ff,x,.92,z,.13,.10,.13,1)
  for(let k of [-1,1]){
   part(m,0x43eafe,0,k*.73,0,1.09,.098,1.09,1);part(m,0x1d87be,k*.82,0,0,.13,1,1.09,1)
   for(let l of [-1,1]){
@@ -1042,7 +1133,7 @@ if(b.down||b.dead)return false
 b.stun=Math.max(b.stun,time+duration);b.vy=lift;b.rush=null;b.fly=b.sky=0;return true}
 function hurt(b,d,a,basic=false){
 if(b.dead||d<=0||ctf&&b.t<8&&b.spawnShieldUntil>time)return
-if(b.box){hitEffect(a,b,d,basic);b.hp-=d;if(b.hp<=0){b.dead=true;b.m.visible=false;metric.boxes++;sparks(b,0x41ebff,18);dropSupplies(b.x,b.z);if(a==me)say('Medkit + shield • Walk over to collect')}report(a,b,d);return}
+if(b.box){hitEffect(a,b,d,basic);b.hp-=d;if(b.hp<=0){b.dead=true;b.m.visible=false;metric.boxes++;sparks(b,0x41ebff,18);dropSupplies(b.x,b.z);if(a==me)say('Health kit + shield cell • Walk over to collect')}report(a,b,d);return}
 if(a&&a.id==b.id)return
 if(!warm&&b.t<8&&(a?.owner||a)===me)b.taggedAt=time
 if(a&&b.counter>time&&(a.x-b.x)*S(b.face)+(a.z-b.z)*C(b.face)>0){
@@ -1142,11 +1233,11 @@ if(t==7){let p=aimPoint(a,target,23);beam(a,p,0x88ff33,.18,.24);field(a,'acid',p
 if(i==3){
 if(t==0){helper(a,true);rush(a,'dash',6,.21,0)}
 if(t==1){for(let o of actors)if(o.id==a.id&&!o.dead&&!o.down&&o.landed&&dist(a,o)<10){if(!(o.sky>time)){o.fly=0;o.vy=21}}}
-if(t==2){a.boost=time+5;a.temp=42;a.tempEnd=time+5}
+if(t==2){a.boost=time+5;tempShield(a,42);a.tempEnd=time+5}
 if(t==3){a.vanish=time+2.5;if(a==me)say('Vanish • invisible to rivals')}
 if(t==4)a.counter=time+.8
 if(t==5)field(a,'ink',a,5,5,0x302149)
-if(t==6)for(let o of actors)if(o.id==a.id&&!o.dead&&o.landed&&dist(a,o)<15){o.temp=Math.max(o.temp,25);o.tempEnd=time+6;pulse(o,0x35eaff,2)}
+if(t==6)for(let o of actors)if(o.id==a.id&&!o.dead&&o.landed&&dist(a,o)<15){tempShield(o,Math.max(o.temp,25));o.tempEnd=time+6;pulse(o,0x35eaff,2)}
 if(t==7){let p=aimPoint(a,null,20);beam(a,p,0xff4677,.12,.38);rush(a,'grapple',dist(a,p),.45,1.85)}
 }
 if(i==4){
@@ -1274,8 +1365,43 @@ function skyVolley(a,target){
 const routeStart=edge-30,flightSpeed=30,flightDuration=routeStart*2/flightSpeed,flightHeight=126
 const initialRadius=Math.ceil(edge*Math.SQRT2)+6
 let targets=[],jumped=false,plans=[],currentRoom,clock=0,dropClock=0,matchStarted=false,bigMap=false
+// The two inventory slots contain item strengths, not aggregate HP.
+// BEGIN SHIELD LOOT RULES
+const MAX_SHIELD=100,SIPHON_SHIELD=25,LOOT_LIMIT=3;
+const lootAmount=v=>v===25||v===50;
+function rollLoot(random){return random()<.5?25:50}
+function shieldGain(a,value){
+ const gain=Math.max(0,Math.min(value,MAX_SHIELD-a.shield));
+ a.shield+=gain;
+ // Permanent shields replace temporary armor if necessary, rather than exceeding the cap.
+ a.temp=Math.max(0,Math.min(a.temp||0,MAX_SHIELD-a.shield));
+ return gain
+}
+function tempShield(a,value){a.temp=Math.max(0,Math.min(value,MAX_SHIELD-a.shield))}
+function bestLootIndex(items,missing){
+ if(!items.length||missing<=0)return -1;
+ // Use the smallest item that fills the deficit, otherwise the largest available.
+ let best=0;
+ for(let i=1;i<items.length;i++)if((items[i]>=missing&&items[best]<missing)||(items[i]>=missing&&items[best]>=missing&&items[i]<items[best])||(items[i]<missing&&items[best]<missing&&items[i]>items[best]))best=i;
+ return best
+}
+function consumeLoot(a,slot){
+ const key=slot===1?'shield':'hp',cap=slot===1?MAX_SHIELD:a.max,items=a.bag[slot],index=bestLootIndex(items,cap-a[key]);
+ if(index<0)return 0;
+ const amount=items.splice(index,1)[0],value=Math.min(cap-a[key],amount);
+ if(slot===1)return shieldGain(a,value);
+ a.hp+=value;return value
+}
+function confirmedSiphon(victim,source,practice){
+ const killer=victim.knockedBy||source?.owner||source;
+ if(practice||!victim.dead||victim.t>=8||victim.box||victim.siphonAwarded||!killer||killer.t>=8||killer.id===victim.id||killer.dead)return null;
+ victim.siphonAwarded=true;
+ return {killer,amount:shieldGain(killer,SIPHON_SHIELD)}
+}
+// END SHIELD LOOT RULES
+
 function fighter(t,id,x,z,index,model=animal(t)){
-let m=model,max=hp[t],a={m,t,index,id,x,z,y:0,vy:0,hp:max,max,shield:0,temp:0,tempEnd:0,charge:0,combo:0,speed:1,run:0,lv:1,xp:0,face:R()*6.28,stride:0,boost:0,alert:0,track:0,vanish:0,skin:0,counter:0,slows:[],stun:0,bag:[0,0],fly:0,rage:0,slide:0,cd:0,cool:[0,0,0,0,0],bounces:2,refill:0,flip:1,flinch:-2,swing:-1,landed:true,wait:0,last:-10,nextCast:0,think:0,route:[],pathTime:0,progress:0,saved:-1,trail:0}
+let m=model,max=hp[t],a={m,t,index,id,x,z,y:0,vy:0,hp:max,max,shield:0,temp:0,tempEnd:0,charge:0,combo:0,speed:1,run:0,lv:1,xp:0,face:R()*6.28,stride:0,boost:0,alert:0,track:0,vanish:0,skin:0,counter:0,slows:[],stun:0,bag:[[],[]],fly:0,rage:0,slide:0,cd:0,cool:[0,0,0,0,0],bounces:2,refill:0,flip:1,flinch:-2,swing:-1,landed:true,wait:0,last:-10,nextCast:0,think:0,route:[],pathTime:0,progress:0,saved:-1,trail:0}
 a.shadow=part(scene,0x16213d,x,.01,z,.83,.01,.65,2);a.shadow.material=shadowMat;a.shadow.visible=false
 return a}
 function setup(){
@@ -1286,7 +1412,7 @@ let id=trio?Math.floor(i/3):i,q=teams[id]??={types:[],next:0}
 let t=i&&netType(i)!=null?netType(i):i?choose([0,1,2,3,4,5,6,7].filter(j=>!q.types.includes(j))):selected
 q.types.push(t)
 let a=fighter(t,id,45+S(i*2.4)*(15+i*1.46),5+C(i*2.4)*(15+i*1.46),i)
-a.lv=5;a.bag=[1,1];a.charge=100;a.nextCast=rand(1,9);actors.push(a)}
+a.lv=5;a.bag=[[50],[50]];a.charge=100;a.nextCast=rand(1,9);actors.push(a)}
 me=actors[0];me.z=21;me.x=45
 ship.visible=false;cam.clearViewOffset();scene.fog.density=.006
 }
@@ -1314,7 +1440,7 @@ function drop(dt){
 flight+=dt;let z=routeStart-flight*flightSpeed,plane=ship.position;plane.set(0,flightHeight,z);ship.visible=z>-edge-85
 if(aboard){
 me.z=z;me.x=0;me.y=flightHeight-ground(0,z)
-cam.position.set(0,flightHeight+12,z+21);cam.lookAt(0,flightHeight-16,z-22)
+transportCamera(z)
 if(pressed.has('Space')||flight>=flightDuration){
 aboard=false;me.takeoff=flight;pitch=.35;keys.Space=0;me.jumped=true
 for(let o of actors)if(o!=me&&!o.id)o.jumpAt=flight+o.index*.1}}
@@ -1456,7 +1582,7 @@ let best=a.id?24:10
 if(!warm){
 if(a.lv<5||a.hp<a.max)nearbyFruit(a,best+4,f=>{
 let l=dist(a,f)-(f.v>1?3:0);if(l<best){a.seek=f;best=l}})
-if(a.bag[0]<2||a.bag[1]<2)for(let f of [...pickups,...crates])if(!f.dead&&(f.box||a.bag[f.slot]<3)){
+if(a.bag[0].length<2||a.bag[1].length<2)for(let f of [...pickups,...crates])if(!f.dead&&(f.box||a.bag[f.slot].length<LOOT_LIMIT)){
 let l=dist(a,f)-(f.box?0:5)
 if(l<best){a.seek=f;best=l;if(f.box&&l<reach[a.t]&&visibleLine(a,f))b=f}}
 }
@@ -1593,7 +1719,7 @@ if(a.toxin&&a.toxin.end>time)hurt(a,a.toxin.rate*dt,a.toxin.a)
 if(!warm&&(dist(a,center)>radius-(flood&&ground(a.x,a.z)<2?17:0)||radius==0))hurt(a,dt*(radius?12:80))
 if(a.down)hurt(a,dt*2.3)
 if(a.dead)continue
-inventory(a)
+if(!a.remote)inventory(a)
 if(a.down&&time-a.saved>.16)a.progress=0
 if(!a.down&&trio&&a.t<8&&(a!=me||keys.KeyR)){
 let o=actors.find(b=>b!=a&&!b.dead&&b.down&&a.id==b.id&&dist(a,b)<3.7&&visibleLine(a,b))
@@ -1672,6 +1798,7 @@ function inFrame(x,y,z,r){
 let dx=x-cam.position.x,dy=y-cam.position.y,dz=z-cam.position.z,depth=dx*facing.x+dy*facing.y+dz*facing.z
 return depth+r>0&&depth+r>Math.sqrt(dx*dx+dy*dy+dz*dz)*.49}
 function pack(){
+animateTransport(ship,flight,visualTier());
 cam.getWorldDirection(facing)
 worldTags()
 for(let h of homes)h.roof.visible=near(h,air?N:175)&&inFrame(h.x,h.h+5,h.z,17)
@@ -1745,7 +1872,7 @@ if(air){
 let deployed=metric.jumps
 $('note').innerHTML=aboard?'<b>'+bindLabel('Space')+' TO JUMP &nbsp; '+Math.ceil(flightDuration-flight)+'s</b><br>'+deployed+' other fighter'+(deployed===1?'':'s')+' deployed':'<div class="altitude"><b>'+Math.ceil(me.y)+' M</b> &nbsp; '+(me.canopy>.6?'PARACHUTE':'FREEFALL')+'<i><u style="width:'+clamp(100*me.y/flightHeight,0,100)+'%"></u></i><span>'+moveLabel()+' to steer &nbsp; / &nbsp; '+bindLabel('ShiftLeft')+' to dive</span></div>'
 }else{
-$('stats').innerHTML='<b>LV '+a.lv+'</b> &nbsp; '+names[t]+' &nbsp; '+Math.ceil(a.hp)+' HP'+bar(a.hp/a.max,'#49ec88')+'<span style="color:#6afaff">SHIELD '+Math.ceil(a.shield)+'/75'+(a.temp?' +'+Math.ceil(a.temp):'')+'</span>'+bar((a.shield+a.temp)/75,'#27dcff')+bar(a.lv==5?1:a.xp/(a.lv+1),'#ffdb1e')
+$('stats').innerHTML='<b>LV '+a.lv+'</b> &nbsp; '+names[t]+' &nbsp; '+Math.ceil(a.hp)+' HP'+bar(a.hp/a.max,'#49ec88')+'<span style="color:#6afaff">SHIELD '+Math.ceil(a.shield)+'/100'+(a.temp?' +'+Math.ceil(a.temp):'')+'</span>'+bar((a.shield+a.temp)/MAX_SHIELD,'#27dcff')+bar(a.lv==5?1:a.xp/(a.lv+1),'#ffdb1e')
 hudSkills();hotbar()
 let location=places[nearPlace(a.x,a.z)][0]
 $('note').innerHTML=warm?'<b>LOBBY  /  '+Math.ceil(warm)+'s</b><br>Practice • '+bindLabel('Enter')+' to board':a.down?'DOWN • '+Math.floor(a.progress*41)+'% REVIVED':dist(a,center)>radius-(flood&&ground(a.x,a.z)<2?17:0)?'DANGER • RUN TO CENTER':until>time?notice:location+' &nbsp; / &nbsp; '+(flood?'FLOOD':'WILDFIRE')+'  '+Math.ceil(radius)+' m'
@@ -1854,35 +1981,39 @@ if(j%2)for(let k=0;k<5;k++)part(p,k?0xff6a34:0xffbe1c,.096*S(k*1.25),.48,.096*C(
 stage()
 
 
-const cargo=['Medkit','Shield cell']
-function makeMed(x,z){
-let med=group(null,x,ground(x,z)+.82,z)
-part(med,0xb52442,0,0,0,.535,.436,.285,1)
-part(med,0xf4414f,0,.05,0,.51,.37,.31,1)
+const cargo=['Health kit','Shield cell']
+function makeMed(x,z,amount=25){
+let med=group(null,x,ground(x,z)+.82,z),large=amount===50;
+part(med,0x235a48,0,0,0,.535,.436,.285,1)
+part(med,0x35bd76,0,.05,0,.51,.37,.31,1)
 part(med,ink,0,.48,0,.225,.11,.12,1)
-for(let s of [-1,1]){
-part(med,white,0,0,.32*s,.095,.282,.025,1);part(med,white,0,0,.32*s,.275,.085,.025,1)
-part(med,0xffb7b2,s*.424,.084,0,.031,.35,.315,1)}
-pickups.push({x,z,y:0,m:med,slot:0})
+for(let side of [-1,1]){
+part(med,white,0,0,.32*side,.095,.282,.025,1);part(med,white,0,0,.32*side,.275,.085,.025,1)
+part(med,large?0xffce4e:0xb3ffda,side*.424,.084,0,.031,.35,.315,1)
 }
-function dropSupplies(x,z){makeMed(x-.72,z);shard(x+.72,z)}
+if(large){med.scale.setScalar(1.29);for(let side of [-1,1])part(med,0xffce4e,0,.37,side*.32,.44,.06,.03,1)}
+pickups.push({x,z,y:0,m:med,slot:0,amount})
+}
+function dropSupplies(x,z){makeMed(x-.9,z,rollLoot(R));shard(x+.9,z,rollLoot(R))}
 function collect(a){
 let taken=[]
 for(let i=pickups.length-1;i>=0;i--){
 let f=pickups[i]
-if(dist(a,f)>=2||!visibleLine(a,f)||a.bag[f.slot]>=3)continue
-a.bag[f.slot]++;pickups.splice(i,1);a.think=0;taken.push(cargo[f.slot])
+if(dist(a,f)>=2||!visibleLine(a,f)||a.bag[f.slot].length>=LOOT_LIMIT)continue
+a.bag[f.slot].push(f.amount);pickups.splice(i,1);a.think=0;taken.push('+'+f.amount+' '+(f.slot?'shield':'HP'))
+if(a.remote&&NET.host&&a.remote.queue.length<384)a.remote.queue.push(['loot',[f.slot,f.amount]])
 }
-if(a==me&&taken.length){tone(810,.26);say(taken.join(' + ')+'  •  Stored');nextHUD=0}}
+if(a==me&&taken.length){tone(810,.26);say(taken.join(' · ')+'  •  Stored');nextHUD=0}}
 function consumable(a,slot){
 if(!a.landed||a.dead||a.down||a.stun>time)return false
-let item=slot?'shield':'hp',cap=slot?75:a.max
-if(!a.bag[slot]||a[item]>=cap){
-if(a==me)say(!a.bag[slot]?'No '+cargo[slot]+(ctf?' • Refilled on respawn':' • Search blue crates'):slot?'Shield full':'Health full')
+let item=slot?'shield':'hp',cap=slot?MAX_SHIELD:a.max
+if(!a.bag[slot].length||a[item]>=cap){
+if(a==me)say(!a.bag[slot].length?'No '+cargo[slot]+(ctf?' • Refilled on respawn':' • Search blue crates'):slot?'Shield full':'Health full')
 return false}
-let value=Math.min(cap-a[item],slot?40:45)
-a.bag[slot]--;a[item]+=value;a.usedAt=time;a.usedSlot=slot
+let value=consumeLoot(a,slot);if(value<=0)return false;
+a.usedAt=time;a.usedSlot=slot
 if(near(a)){let c=slot?0x38dfff:0x5dff88;pulse(a,c,2.2);sparks(a,c)}
+if(a.remote&&NET.host&&a.remote.queue.length<384)a.remote.queue.push(['consume',[slot,Math.round(value)]])
 if(a==me){tone(slot?922:628,.32);say('+'+Math.round(value)+(slot?' shield':' HP'));nextHUD=0}
 return true}
 function inventory(a){
@@ -1891,15 +2022,20 @@ if(a==me){
 if(pressed.has('Digit1'))consumable(a,0)
 if(pressed.has('Digit2'))consumable(a,1)
 }else if(time>(a.usedAt??-5)+2){
-if(a.bag[0]&&a.hp<a.max-34)consumable(a,0)
-else if(a.bag[1]&&a.shield<=35)consumable(a,1)
+if(a.bag[0].length&&a.hp<=a.max-25)consumable(a,0)
+else if(a.bag[1].length&&a.shield<=MAX_SHIELD-25)consumable(a,1)
 }}
 const itemIcons=[
 '<rect x="3" y="9" width="34" height="26" rx="6" fill="#f43856" stroke="#8f1539" stroke-width="2"/><path d="M12 9V4h16v5" stroke="#fff" fill="none" stroke-width="3"/><path fill="white" d="M17 13h6v6h6v6h-6v6h-6v-6h-6v-6h6z"/>',
 '<path fill="#40e9ff" d="M20 2 36 18 20 38 4 18z"/><path fill="#168dfa" d="M4 18h32L20 38z"/><path fill="#acffff" d="M20 2 13 18h14z"/><path fill="#49c6ff" d="m20 38-7-20h14z"/><path d="M4 18 20 2l16 16-16 20z" fill="none" stroke="#e2ffff" stroke-width="1.5"/>']
 function hotbar(){
-$('hotbar').innerHTML=cargo.map((n,i)=>'<div class="item '+(!me.bag[i]?'empty ':'')+(time-me.usedAt<.36&&me.usedSlot==i?'spent':'')+'"><kbd>'+bindLabel('Digit'+(i+1))+'</kbd><svg viewBox="0 0 40 40">'+itemIcons[i]+'</svg><div>'+n+'<small>'+(i?'+40 SHIELD':'+45 HP')+'</small></div><b>×'+me.bag[i]+'</b></div>').join('')
+$('hotbar').innerHTML=cargo.map((n,i)=>{
+ const items=me.bag[i],missing=i?MAX_SHIELD-me.shield:me.max-me.hp,idx=bestLootIndex(items,missing),next=idx>=0?items[idx]:0;
+ const details=items.length?(next?'+'+next+(i?' SHIELD':' HP')+' NEXT':'FULL')+' · '+items.filter(v=>v===25).length+'×25 / '+items.filter(v=>v===50).length+'×50':'25 / 50';
+ return '<div class="item '+(!items.length?'empty ':'')+(time-me.usedAt<.36&&me.usedSlot==i?'spent':'')+'" title="'+n+' · '+details+'"><kbd>'+bindLabel('Digit'+(i+1))+'</kbd><svg viewBox="0 0 40 40">'+itemIcons[i]+'</svg><div>'+n+'<small>'+details+'</small></div><b>×'+items.length+'</b></div>'
+}).join('')
 }
+
 
 
 const paletteFX=[0xffb416,0x29daff,0xff6926,0x57caff,0xff424b,0xfe4189,0x2cffc4,0xb2ff24,0xffe49a,0x48fcff]
@@ -2277,6 +2413,13 @@ function openSeason(){
 
 // Only direct competitors count. A confirmed knock keeps its credit through a team wipe.
 function recordOut(b,source){
+ const siphon=confirmedSiphon(b,source,!!warm);
+ if(siphon&&siphon.amount>0){
+  const {killer,amount}=siphon;
+  if(near(killer)){pulse(killer,0x57eaff,2.5);sparks(killer,0x6aeaff,12)}
+  if(killer===me){say('SIPHON • +'+Math.round(amount)+' SHIELD');tone(925,.24);nextHUD=0}
+  else if(NET.host&&killer.remote&&killer.remote.queue.length<384)killer.remote.queue.push(['siphon',[Math.round(amount)]])
+ }
  if(warm||b.t>=8||b.id===me.id)return
  let killer=b.knockedBy||source?.owner||source
  if(killer===me)kills++
@@ -2366,7 +2509,7 @@ function endMatch(n,survived=!me.dead){
 const actions8={
  KeyW:'Forward',KeyS:'Backward',KeyA:'Left',KeyD:'Right',Space:'Jump / glide / drop',ControlLeft:'Slide',
  KeyZ:'Walk',ShiftLeft:'Mobility / dive',fire:'Attack',zoom:'Aim',KeyF:'Alternate attack',KeyE:'Combat',
- KeyC:'Special',KeyQ:'Ultimate',KeyB:'Door',KeyR:'Revive',Digit1:'Medkit',Digit2:'Shield cell',
+ KeyC:'Special',KeyQ:'Ultimate',KeyB:'Door',KeyR:'Revive',Digit1:'Health kit',Digit2:'Shield cell',
  KeyG:'Go here ping',KeyH:'Help ping',KeyJ:'Enemy ping',KeyM:'Map',ArrowLeft:'Turn left',ArrowRight:'Turn right',Enter:'Skip practice',KeyP:'Pause'
 }
 const defaultKeys=()=>Object.fromEntries(Object.keys(actions8).map(k=>[k,k=='fire'?'Mouse0':k=='zoom'?'Mouse2':k]))
@@ -2640,7 +2783,7 @@ plateLayer.id='tags'
 $('hud').prepend(plateLayer)
 function vitals(a){
  let armor=Math.max(0,Math.ceil(a.shield+a.temp)),health=Math.max(0,Math.ceil(a.hp))
- return {armor,health,life:clamp(health/(a.down?45:a.max)*100,0,100),guard:clamp(armor/75*100,0,100)}
+ return {armor,health,life:clamp(health/(a.down?45:a.max)*100,0,100),guard:clamp(armor/MAX_SHIELD*100,0,100)}
 }
 function worldTags(){
  let count=0
@@ -3400,7 +3543,7 @@ function ctfResetActor(a){
  if(old)scene.remove(old);
  let fresh=fighter(t,id,pos.x,pos.z,index,m);
  for(let k of Object.keys(a))delete a[k];
- Object.assign(a,fresh,{remote:r,lv:5,bag:[1,1],charge:0,landed:true,dead:false,down:false,face:id===0?pi/2:-pi/2,spawnShieldUntil:time+2,respawnAt:Infinity,nextCast:time+rand(1,3)});
+ Object.assign(a,fresh,{remote:r,lv:5,bag:[[50],[50]],charge:0,landed:true,dead:false,down:false,face:id===0?pi/2:-pi/2,spawnShieldUntil:time+2,respawnAt:Infinity,nextCast:time+rand(1,3)});
  a.m.visible=true;if(r)r.actor=a;
 }
 function setupCTF(){
@@ -3409,7 +3552,7 @@ function setupCTF(){
  for(let i=0;i<CTF_TEAM*2;i++){
   let id=i<CTF_TEAM?0:1,t=i===0?selected:(netType(i)!=null?netType(i):i%8);
   let a=fighter(t,id,0,0,i),p=ctfSpawn(a);a.x=p.x;a.z=p.z;
-  Object.assign(a,{lv:5,bag:[1,1],charge:0,landed:true,dead:false,down:false,face:id===0?pi/2:-pi/2,spawnShieldUntil:2,respawnAt:Infinity,nextCast:rand(1,3)});
+  Object.assign(a,{lv:5,bag:[[50],[50]],charge:0,landed:true,dead:false,down:false,face:id===0?pi/2:-pi/2,spawnShieldUntil:2,respawnAt:Infinity,nextCast:rand(1,3)});
   actors.push(a);teams[id].types.push(t);
  }
  me=actors[0];ctf.wallLast=performance.now();yaw=-pi/2; pitch=.16;cam.clearViewOffset(); ship.visible=ring.visible=false;finishTutorial();
@@ -3627,7 +3770,7 @@ function ctfTick(dt){
   if(ctf.flags.some(f=>f.carrier===a.index))a.vanish=0;
   // Light regeneration away from action; no battle royale loot grind or zone.
   if(a.hp<a.max&&time-a.last>6)a.hp=Math.min(a.max,a.hp+dt*5);
-  inventory(a);
+  if(!a.remote)inventory(a);
   if(a.remote)remoteStep(a,dt);else{let [dx,dz]=a===me?controlPlayer(a,dt):ctfBot(a,dt);motion(a,dt,dx,dz)}
  }
  for(let a of helpers){
@@ -3656,7 +3799,7 @@ function ctfDraw(){
  $('aim').hidden=!!a.dead;$('aim').style.color=a.focus?'#ffdd3e':'white';
  if(time-a.confirm>.32)$('confirm').style.opacity=0;
  const bar=(v,c)=>'<i><u style="background:'+c+';width:'+clamp(v*100,0,100)+'%"></u></i>';
- $('stats').innerHTML='<b>LV 5</b> &nbsp; '+names[a.t]+' &nbsp; '+Math.max(0,Math.ceil(a.hp))+' HP'+bar(a.hp/a.max,'#49ec88')+'<span style="color:#6afaff">SHIELD '+Math.ceil(a.shield)+'/75</span>'+bar((a.shield+a.temp)/75,'#27dcff');
+ $('stats').innerHTML='<b>LV 5</b> &nbsp; '+names[a.t]+' &nbsp; '+Math.max(0,Math.ceil(a.hp))+' HP'+bar(a.hp/a.max,'#49ec88')+'<span style="color:#6afaff">SHIELD '+Math.ceil(a.shield)+'/100</span>'+bar((a.shield+a.temp)/MAX_SHIELD,'#27dcff');
  hudSkills();hotbar();
  const stolen=ctf.flags[1-a.id].carrier===a.index;
  $('note').innerHTML=a.dead?'<b>'+ (ctf.overtime?'OUT FOR OVERTIME':'RESPAWNING '+Math.max(0,Math.ceil((a.respawnAt||time)-time))+'s')+'</b><br>'+ (ctf.overtime?'Spectating teammates':'Prepare to return'):stolen?'<b>YOU HAVE THE ENEMY FLAG</b><br>Return to your own pedestal':until>time?notice:'<b>CAPTURE THE FLAG</b><br>'+ (ctfFloor(a.x,a.z)>3?'Upper gallery':Math.abs(a.x)>48?'Castle keep':'Courtyard')+' · Enemy flag is '+(a.id===0?'red':'blue');
@@ -3713,7 +3856,7 @@ requestAnimationFrame(loop)
 // Host's browser runs the whole match (bots included). Friends take over the host's
 // Trios teammate slots: they send inputs, the host sends back world snapshots.
 (function(){
-const CODE_CHARS='ABCDEFGHJKLMNPQRSTUVWXYZ23456789',PREFIX='primalroyale-sq-v5-',CODE_LEN=8,PROTOCOL=5,SNAP_HZ=20,INPUT_HZ=30
+const CODE_CHARS='ABCDEFGHJKLMNPQRSTUVWXYZ23456789',PREFIX='primalroyale-sq-v6-',CODE_LEN=8,PROTOCOL=6,SNAP_HZ=20,INPUT_HZ=30
 const qs=new URLSearchParams(location.search)
 const peerOpts={debug:0,config:{iceServers:[{urls:'stun:stun.l.google.com:19302'},{urls:'stun:stun1.l.google.com:19302'}]}}
 // Custom test signaling is intentionally unavailable on the published origin.
@@ -3776,11 +3919,11 @@ function spendRate(state,now,rate,burst){
 const validCTFRoster=m=>!own(m,'ctf')||m.ctf===true&&m.warm===0&&m.roster.length===14&&m.roster.every(r=>r[0]<14&&r[2]===(r[0]<7?0:1)&&r[1]<8&&Math.abs(r[3])<=125&&Math.abs(r[4])<=60)
 const validRoster=m=>int(m.seed,0,2147483647)&&flag(m.flood)&&(m.public===true?m.me===(m.ctf===true?7:3):!own(m,'public')&&int(m.me,1,2))&&num(m.warm,0,120)&&arr(m.roster,168)&&m.roster.length>=3&&new Set(m.roster.map(r=>Array.isArray(r)?r[0]:null)).size===m.roster.length&&m.roster.every(r=>tuple(r,5)&&int(r[0],0,167)&&int(r[1],0,8)&&int(r[2],0,167)&&validCoords(r[3],r[4]))&&m.roster.some(r=>r[0]===m.me&&r[1]<8&&r[2]===(m.public===true?1:0))&&validCTFRoster(m)
 const validLobby=m=>arr(m.members,3)&&m.members.length>=1&&m.members.every(v=>only(v,['name','type','skin','host','slot','you'])&&validAlias(v.name)&&int(v.type,0,7)&&int(v.skin,0,3)&&int(v.slot,0,2)&&(!own(v,'host')||flag(v.host))&&(!own(v,'you')||flag(v.you)))&&new Set(m.members.map(v=>v.slot)).size===m.members.length&&m.members.some(v=>v.host&&v.slot===0)
-const validActorRow=r=>tuple(r,23)&&int(r[0],0,167)&&int(r[1],0,8)&&int(r[2],0,167)&&r.slice(3).every(v=>num(v,-1e6,1e6))&&validCoords(r[3],r[5])&&num(r[4],-20,200)&&num(r[8],-2000,2000)&&num(r[9],1,500)&&num(r[10],0,500)&&int(r[11],1,5)&&int(r[12],0,127)
-const validOwn=o=>realRecord(o)&&tuple(o.cool,5)&&o.cool.every(v=>num(v,0,180))&&tuple(o.bag,2)&&o.bag.every(v=>int(v,0,100))&&['cd','ch','xp','k','b','v','cn','bo','pr'].every(k=>num(o[k],0,10000))&&int(o.k,0,167)
+const validActorRow=r=>tuple(r,24)&&int(r[0],0,167)&&int(r[1],0,8)&&int(r[2],0,167)&&r.slice(3).every(v=>num(v,-1e6,1e6))&&validCoords(r[3],r[5])&&num(r[4],-20,200)&&num(r[8],-2000,2000)&&num(r[9],1,500)&&num(r[10],0,100)&&num(r[23],0,100)&&r[10]+r[23]<=100.1&&int(r[11],1,5)&&int(r[12],0,127)
+const validOwn=o=>realRecord(o)&&tuple(o.cool,5)&&o.cool.every(v=>num(v,0,180))&&tuple(o.bag,2)&&o.bag.every(v=>arr(v,3)&&v.every(n=>n===25||n===50))&&['cd','ch','xp','k','b','v','cn','bo','pr'].every(k=>num(o[k],0,10000))&&int(o.k,0,167)
 const fieldKinds=new Set(['ink','acid','blizzard','kraken','rain'])
 const shotKinds=new Set(['rock','ice','dart','feather','plume'])
-const visualEvents=new Set(['sparks','beam','pulse','swipe','food','dropSupplies','ultimateVisual','volleyVisual','attackAudio','abilityAudio','burst','hitEffect','report','say','levelup','ouch','eat'])
+const visualEvents=new Set(['sparks','beam','pulse','swipe','food','ultimateVisual','volleyVisual','attackAudio','abilityAudio','burst','hitEffect','report','say','levelup','ouch','eat','siphon','loot','consume'])
 const refOK=v=>v===null||typeof v==='boolean'||num(v,-1e7,1e7)||(realRecord(v)&&(
  only(v,['A'])&&int(v.A,0,167)||only(v,['H'])&&int(v.H,1,1e9)||only(v,['V'])&&tuple(v.V,3)&&v.V.every(x=>num(x,-1024,1024))||only(v,['P','b'])&&tuple(v.P,3)&&v.P.every(x=>num(x,-1024,1024))&&flag(v.b)))
 function validEvent(e){
@@ -3797,7 +3940,9 @@ function validEvent(e){
  if(n==='beam')return a.length>=3&&a.length<=5&&(a.length<4||num(a[3],0,4))&&(a.length<5||num(a[4],0,5))
  if(n==='ultimateVisual'||n==='attackAudio')return tuple(a,2)&&int(a[1],0,9)
  if(n==='abilityAudio')return tuple(a,3)&&int(a[1],0,9)&&int(a[2],0,4)
- if(n==='dropSupplies')return tuple(a,2)&&validCoords(a[0],a[1])
+ if(n==='siphon')return tuple(a,1)&&int(a[0],0,25)
+ if(n==='loot')return tuple(a,2)&&int(a[0],0,1)&&(a[1]===25||a[1]===50)
+ if(n==='consume')return tuple(a,2)&&int(a[0],0,1)&&int(a[1],0,50)
  if(n==='burst')return tuple(a,5)&&a.slice(0,3).every(v=>num(v,-480,480))&&int(a[3],0,0xffffff)&&flag(a[4])
  if(n==='swipe'||n==='volleyVisual')return tuple(a,1)
  if(n==='hitEffect')return tuple(a,4)&&num(a[2],0,1000)&&flag(a[3])
@@ -3813,7 +3958,7 @@ function validSnapshot(m){
  arr(m.fl,256)&&m.fl.every(r=>tuple(r,9)&&int(r[0],1,1e9)&&int(r[1],-1,167)&&fieldKinds.has(r[2])&&validCoords(r[3],r[4])&&num(r[5],.01,75)&&num(r[6],0,120)&&num(r[7],0,120)&&int(r[8],0,0xffffff))&&
  validOwn(m.o)&&arr(m.ev,192)&&m.ev.every(e=>tuple(e,2)&&shortText(e[0],32))&&
  (m.ad===null||realRecord(m.ad)&&validCoords(m.ad.x,m.ad.z)&&num(m.ad.landAt,0,7200)&&num(m.ad.expireAt,0,7200)&&typeof m.ad.landed==='boolean')&&
- validCTFSnapshot(m)&&(!own(m,'doors')||shortText(m.doors,4096)&&/^[01]*$/.test(m.doors))&&(!own(m,'crates')||arr(m.crates,4096)&&m.crates.every(v=>int(v,0,4096)))&&(!own(m,'pk')||arr(m.pk,512)&&m.pk.every(r=>tuple(r,3)&&validCoords(r[0],r[1])&&int(r[2],0,1)))
+ validCTFSnapshot(m)&&(!own(m,'doors')||shortText(m.doors,4096)&&/^[01]*$/.test(m.doors))&&(!own(m,'crates')||arr(m.crates,4096)&&m.crates.every(v=>int(v,0,4096)))&&(!own(m,'pk')||arr(m.pk,512)&&m.pk.every(r=>tuple(r,4)&&validCoords(r[0],r[1])&&int(r[2],0,1)&&(r[3]===25||r[3]===50)))
 }
 const validEnd=m=>typeof m.win==='boolean'&&int(m.total,1,33)&&int(m.place,1,m.total)&&int(m.kills,0,167)&&(!m.win||m.place===1)&&(!own(m,'ctf')||tuple(m.ctf,4)&&int(m.ctf[0],0,3)&&int(m.ctf[1],0,3)&&int(m.ctf[2],-1,1)&&['Time limit','Three captures','Sudden-death capture','Both teams eliminated'].includes(m.ctf[3])&&m.total===2&&(m.ctf[2]===-1?!m.win:m.win===((m.team??0)===m.ctf[2]))&&(!own(m,'team')||int(m.team,0,1)))
 // Raw WebRTC frames are bounded before JSON decoding. Larger host snapshots are
@@ -4101,7 +4246,7 @@ window.remoteStep=function(a,dt){
  // approximate the friend's third-person camera so aiming/targeting works like it does for them
  let h=alt(a)+2.29,l=6.2,rt=1.56,sx=-S(yaw),sz=-C(yaw)
  cam.position.set(a.x-sx*l-sz*rt,h+pitch*l,a.z-sz*l+sx*rt);cam.rotation.set(-pitch,yaw,0,'YXZ');cam.updateMatrixWorld()
- try{let [dx,dz]=controlPlayer(a,dt);motion(a,dt,dx,dz)}
+ try{inventory(a);let [dx,dz]=controlPlayer(a,dt);motion(a,dt,dx,dz)}
  finally{
   if(notice)p.queue.push(['say',notice])
   me=saved.me;keys=saved.keys;pressed.clear();for(let k of saved.hostPressed)pressed.add(k);yaw=saved.yaw;pitch=saved.pitch;kick=saved.kick;notice=saved.notice;until=saved.until;mute=saved.mute
@@ -4140,7 +4285,7 @@ function wrap(name,pre){
  }
  window[name]._orig=orig
 }
-;['sparks','beam','pulse','swipe','food','dropSupplies','ultimateVisual','volleyVisual','attackAudio','abilityAudio'].forEach(n=>wrap(n))
+;['sparks','beam','pulse','swipe','food','ultimateVisual','volleyVisual','attackAudio','abilityAudio'].forEach(n=>wrap(n))
 wrap('burst',()=>inHit)
 {const orig=window.hitEffect;window.hitEffect=function(a,b,d,basic){
  if(NET.host)emit('hitEffect',[a,b,d,basic])
@@ -4197,7 +4342,7 @@ function sendEnd(win,place){
 const T_ = v=>Number.isFinite(v)?r2(Math.max(0,v-time)):0
 function actorRow(a){
  let f=(a.dead?1:0)|(a.down?2:0)|(a.landed?4:0)|(a.jumped?8:0)|(a.rush?16:0)|(a.m.visible?32:0)|(a.chute?.root?.visible?64:0)
- return [a.index,a.t,a.id,r2(a.x),r2(a.y),r2(a.z),r2(a.face),r1(a.speed||0),r1(a.hp),a.max,r1((a.shield||0)+(a.temp||0)),a.lv,f,a.flip,r2(time-a.swing),r2(time-a.flinch),T_(a.rage),T_(a.slide),T_(a.vanish),T_(a.fly),T_(a.sky),T_(a.stun),r1(a.progress||0)]
+ return [a.index,a.t,a.id,r2(a.x),r2(a.y),r2(a.z),r2(a.face),r1(a.speed||0),r1(a.hp),a.max,r1(a.shield||0),a.lv,f,a.flip,r2(time-a.swing),r2(time-a.flinch),T_(a.rage),T_(a.slide),T_(a.vanish),T_(a.fly),T_(a.sky),T_(a.stun),r1(a.progress||0),r1(a.temp||0)]
 }
 function hostSnapshot(){
  const isCTF=typeof ctf!=='undefined'&&!!ctf;
@@ -4220,7 +4365,7 @@ function hostSnapshot(){
   if(p.snapN%10==1){
    msg.doors=doors.map(d=>d.open?1:0).join('')
    msg.crates=crates.map((c,i)=>c.dead?i:-1).filter(i=>i>=0)
-   msg.pk=pickups.map(f=>[r1(f.x),r1(f.z),f.slot])
+   msg.pk=pickups.map(f=>[r1(f.x),r1(f.z),f.slot,f.amount])
   }
   sendPacket(p.conn,msg)
  }
@@ -4340,6 +4485,9 @@ function playEvent([name,args]){
  try{
   if(!validEvent([name,args]))return
   if(name=='say'){if(!NET.publicMatch)say(htmlSafe(args));return}
+  if(name==='siphon'){say('SIPHON • +'+args[0]+' SHIELD');tone(925,.24);return}
+  if(name==='loot'){say('+'+args[1]+(args[0]?' shield':' HP')+' • Stored');tone(810,.26);return}
+  if(name==='consume'){say('+'+args[1]+(args[0]?' shield':' HP'));me.usedAt=time;me.usedSlot=args[0];tone(args[0]?922:628,.32);return}
   if(name=='levelup'){pulse(me,gold,5);sparks(me,gold,16);tone(600+args[0]*110,.35);say('LEVEL '+args[0]+'  •  '+kits[me.t][args[0]-1]+' unlocked');return}
   if(name=='ouch'){$('hud').style.boxShadow='inset 0 0 90px #ff2c40';me.last=time;tone(105);return}
   if(name=='eat'){let [x,z,i]=args,best=null,bd=.6;nearbyFruit({x,z},2,f=>{let d=Math.hypot(f.x-x,f.z-z);if(d<bd){bd=d;best=f}});if(best){best.bin.delete(best);let tail=fruit.pop();if(tail!==best){fruit[best.index]=tail;tail.index=best.index}if(i==me.index)tone(best.heal===15?828:670)}return}
@@ -4368,7 +4516,7 @@ function applySnap(m){
   if(!a){a=fighter(t,id,x,z,i);a.lv=5;actors.push(a);byIndex.set(i,a)}
   seen.add(a)
   let f=row[12],wasLanded=a.landed,wasJumped=a.jumped
-  a.tx=x;a.ty=y;a.tz=z;a.tface=face;a.speed=row[7];a.hp=row[8];a.max=row[9];a.shield=row[10];a.temp=0;a.lv=row[11]
+  a.tx=x;a.ty=y;a.tz=z;a.tface=face;a.speed=row[7];a.hp=row[8];a.max=row[9];a.shield=row[10];a.temp=row[23];a.lv=row[11]
   let wasDead=a.dead;a.dead=!!(f&1);if(wasDead&&!a.dead&&ctf){a.m.visible=true;a.footState=null;a.spawnShieldUntil=time+2}a.down=!!(f&2);a.landed=!!(f&4);a.jumped=!!(f&8);a.rush=f&16?{}:null;a.netVis=!!(f&32)
   if(a._stale||Math.hypot(a.x-x,a.z-z)>9||!wasLanded&&a.landed){a.x=x;a.y=y;a.z=z;a.face=face}
   a._stale=false
@@ -4405,9 +4553,9 @@ function applySnap(m){
  if(m.crates){let dead=new Set(m.crates);crates.forEach((c,i)=>{if(dead.has(i)&&!c.dead){c.dead=true;c.m.visible=false}})}
  for(let e of m.ev||[])playEvent(e)
  if(m.pk){
-  let key=(x,z,s)=>Math.round(x*10)+','+Math.round(z*10)+','+s,keep=new Map(m.pk.map(([x,z,s])=>[key(x,z,s),[x,z,s]])),seen=new Set()
-  for(let i=pickups.length-1;i>=0;i--){let f=pickups[i],k=key(f.x,f.z,f.slot);if(!keep.has(k)||seen.has(k)){scene.remove(f.m);pickups.splice(i,1)}else seen.add(k)}
-  for(let [k,[x,z,slot]] of keep)if(!seen.has(k)){if(slot===0)makeMed(x,z);else if(slot===1)shard(x,z)}
+  let key=(x,z,s,v)=>Math.round(x*10)+','+Math.round(z*10)+','+s+','+v,keep=new Map(m.pk.map(([x,z,s,v])=>[key(x,z,s,v),[x,z,s,v]])),seen=new Set()
+  for(let i=pickups.length-1;i>=0;i--){let f=pickups[i],k=key(f.x,f.z,f.slot,f.amount);if(!keep.has(k)||seen.has(k)){scene.remove(f.m);pickups.splice(i,1)}else seen.add(k)}
+  for(let [k,[x,z,slot,amount]] of keep)if(!seen.has(k)){if(slot===0)makeMed(x,z,amount);else if(slot===1)shard(x,z,amount)}
  }
 }
 const lerpAng=(a,b,k)=>a+Math.atan2(S(b-a),C(b-a))*k
@@ -4431,7 +4579,7 @@ function clientTick(dt){
  // camera
  let viewer=me
  if(me.dead&&(!ctf||ctf.overtime)){let f=actors.find(a=>a.id===me.id&&!a.dead&&a.landed)||(!ctf&&NET.publicMatch?actors.find(a=>a.id===0&&!a.dead&&a.landed):null);if(f)viewer=f}
- if(aboard){let z=routeStart-flight*flightSpeed;cam.position.set(0,flightHeight+12,z+21);cam.lookAt(0,flightHeight-16,z-22)}
+ if(aboard){let z=routeStart-flight*flightSpeed;ship.visible=true;ship.position.set(0,flightHeight,z);transportCamera(z)}
  else if(air)flightCamera()
  else{let m0=me;me=viewer;try{camera(dt)}finally{me=m0}}
  if(NET.publicMatch&&!ctf)watching=me.dead&&viewer!==me?viewer:null;
