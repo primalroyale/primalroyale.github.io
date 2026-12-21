@@ -483,7 +483,7 @@ nav button{padding:0 clamp(6px,1.15vw,24px)}
     <button id="rankLine" onclick="openRank()" hidden></button>
     <div id="storageNotice" hidden></div>
     <label class="gameModeLabel">GAME MODE<select id="gameMode" aria-label="Game mode" onchange="ctfChoose()"><option value="br">Battle Royale</option><option value="ctf">Capture the Flag</option></select></label>
-    <div id="ctfRulesNote" hidden>15 vs 15 · First to 3 flags · 15 min · Sudden death</div>
+    <div id="ctfRulesNote" hidden>7 vs 7 · First to 3 flags · 15 min · Sudden death</div>
     <div class="row" id="brQueueSettings">
       <label>TEAM SIZE<select id="mode"><option>Trios</option><option>Solo</option></select></label>
       <label>HAZARD<select id="zone"><option>Wildfire</option><option>Flood</option></select></label>
@@ -500,7 +500,7 @@ nav button{padding:0 clamp(6px,1.15vw,24px)}
 </section>
 </div>
 
-<div id=hud hidden><div id="ctfScore" hidden><div class="ctfTeam blue"><span>SAPPHIRE</span><b id="ctfBlue">0</b><small id="ctfBlueFlag">FLAG AT BASE · 15/15 ALIVE</small></div><div class="ctfTime"><b id="ctfTimer">15:00</b><small id="ctfSub">FIRST TO 3 CAPTURES</small></div><div class="ctfTeam crimson"><span>CRIMSON</span><b id="ctfRed">0</b><small id="ctfRedFlag">FLAG AT BASE · 15/15 ALIVE</small></div></div><div id=hotbar></div><div id=stats></div><div id=skills></div><div id=team></div><div id=score><span id=count></span><canvas id=map width=224 height=224></canvas></div><div id=note></div><div id=confirm style="position:absolute;left:53%;top:43%;font:30px B;color:#ffdc29;transition:opacity .13s"></div><div id=use></div><div id=aim></div><div id="tutorialGuide" hidden></div><div id="pingNotice" hidden></div><div id="pingMarker" hidden></div></div><div id=modal hidden></div>
+<div id=hud hidden><div id="ctfScore" hidden><div class="ctfTeam blue"><span>SAPPHIRE</span><b id="ctfBlue">0</b><small id="ctfBlueFlag">FLAG AT BASE · 7/7 ALIVE</small></div><div class="ctfTime"><b id="ctfTimer">15:00</b><small id="ctfSub">FIRST TO 3 CAPTURES</small></div><div class="ctfTeam crimson"><span>CRIMSON</span><b id="ctfRed">0</b><small id="ctfRedFlag">FLAG AT BASE · 7/7 ALIVE</small></div></div><div id=hotbar></div><div id=stats></div><div id=skills></div><div id=team></div><div id=score><span id=count></span><canvas id=map width=224 height=224></canvas></div><div id=note></div><div id=confirm style="position:absolute;left:53%;top:43%;font:30px B;color:#ffdc29;transition:opacity .13s"></div><div id=use></div><div id=aim></div><div id="tutorialGuide" hidden></div><div id="pingNotice" hidden></div><div id="pingMarker" hidden></div></div><div id=modal hidden></div>
 <script>console.warn('Scripts "build/three.js" and "build/three.min.js" are deprecated with r150+, and will be removed with r160. Please use ES Modules or alternatives: https://threejs.org/docs/index.html#manual/en/introduction/Installation'),
 /**
  * @license
@@ -1355,11 +1355,14 @@ if(flight>flightDuration+4)ship.visible=false
 function walk(a,x,z){
 if(ctf){
  let scale=ctf.flags.some(f=>f.carrier===a.index)?.85:1;
- x=clamp(a.x+(x-a.x)*scale,-105,105);z=clamp(a.z+(z-a.z)*scale,-49,49);
- let h=ground(a.x,a.z),margin=.57;
- if((ground(x,a.z)-h<.7||a.y>ground(x,a.z)-h-.1)&&!solid(x,a.z,Math.max(h,ground(x,a.z))+(a.y||0)+.18,margin))a.x=x;
- h=ground(a.x,a.z);
- if((ground(a.x,z)-h<.7||a.y>ground(a.x,z)-h-.1)&&!solid(a.x,z,Math.max(h,ground(a.x,z))+(a.y||0)+.18,margin))a.z=z;
+ x=clamp(a.x+(x-a.x)*scale,-CTF_X,CTF_X);z=clamp(a.z+(z-a.z)*scale,-CTF_Z,CTF_Z);
+ const step=(nx,nz)=>{
+  let h=ground(a.x,a.z),next=ground(nx,nz),rise=next-h,air=a.y||0;
+  if((rise<.7||air>rise-.1)&&!solid(nx,nz,Math.max(h,next)+air+.18,.57)){
+   a.x=nx;a.z=nz;if(rise<-.7)a.y=air-rise;
+  }
+ };
+ step(x,a.z);step(a.x,z);
  return;
 }
 let margin=a.t==8?.43:.57,h=alt(a)+.18
@@ -1495,6 +1498,7 @@ if((keys.fire||keys.KeyF)&&a.cd<=time&&!a.rush)attack(a,b&&dist(a,b)<(a.sky>time
 return [x,z]}
 // Look for an open sidestep even if a combat target is still in range.
 function detour(a){
+if(ctf){a.ctfRepath=0;a.ctfPath=[];a.step=null;return}
 let start=rand(0,2*pi),best=-Infinity,step=null
 for(let i=0;i<16;i++){
 let angle=start+i*pi/8,x=S(angle),z=C(angle),d=.25
@@ -1761,7 +1765,7 @@ const inkCSS='#10263a'
 
 
 const playerCount=trios=>trios?99:100
-function showPlayers(){$('countLabel').textContent=ctfSelected()?'15 VS 15':playerCount(!$('mode').selectedIndex)+' FIGHTERS';$('arenaName').textContent=ctfSelected()?'Castle Siege':'The Wild Isles'}
+function showPlayers(){$('countLabel').textContent=ctfSelected()?'7 VS 7':playerCount(!$('mode').selectedIndex)+' FIGHTERS';$('arenaName').textContent=ctfSelected()?'Castle Siege':'The Wild Isles'}
 $('mode').addEventListener('change',showPlayers)
 showPlayers()
 const moveSpeed=8,walkSpeed=3.4
@@ -3204,6 +3208,7 @@ function updateDropVisual(){
 // Capture the Flag: deterministic castle geometry and host-authoritative rules.
 // BEGIN CTF RULES (isolated regression tests)
 const CTF_LIMIT=900, CTF_TARGET=3, CTF_RESPAWN=5, CTF_RETURN=18;
+const CTF_TEAM=7,CTF_X=125,CTF_Z=60;
 function ctfRules(){return {score:[0,0],remaining:CTF_LIMIT,overtime:false,winner:null,reason:''}}
 function ctfClock(s,elapsed,alive){
  if(s.winner!==null)return;
@@ -3222,7 +3227,7 @@ function ctfScore(s,team){
 }
 function ctfRespawnAllowed(s){return s.winner===null&&!s.overtime}
 // END CTF RULES
-const ctfTeamNames=['Sapphire','Crimson'],ctfColors=[0x29b9ff,0xff5353],ctfHome=team=>({x:team===0?-80:80,z:0});
+const ctfTeamNames=['Sapphire','Crimson'],ctfColors=[0x29b9ff,0xff5353],ctfHome=team=>({x:team===0?-100:100,z:0});
 function ctfCreate(){return {...ctfRules(),elapsed:0,wallLast:0,flags:[0,1].map(team=>({...ctfHome(team),team,carrier:-1,status:0,y:0,returnAt:0,mesh:null})),models:[],localCaptures:0}}
 function ctfSelected(){return $('gameMode')?.value==='ctf'}
 function ctfChoose(){
@@ -3238,7 +3243,9 @@ function ctfChoose(){
 }
 function ctfFloor(x,z){
  let u=Math.abs(x),v=Math.abs(z);
- if(v>=14&&v<=22&&u>=49&&u<=69)return u<63?Math.max(0,(u-49)*6/14):6;
+ // Long front stairs, full walkable upper wings, and inward stairs down to the flag hall.
+ if(v>=18&&v<=28&&u>=56&&u<=105)return u<74?(u-56)/3:6;
+ if(u>=92&&u<=102&&v>=7&&v<18)return (v-7)*6/11;
  return 0;
 }
 function ctfBox(x,y,z,w,h,d,color,collision=false,bottom=-Infinity){
@@ -3273,105 +3280,107 @@ function ctfFlagModel(team){
 }
 function ctfMap(){
  makeIslandSky();
- scene.fog.density=.008;
- // An enclosed valley with two mirrored, fully collision-aware castles.
- ctfBox(0,-.43,0,132,.43,68,0x6eaa53);
- ctfBox(0,.014,0,108,.014,6.1,0xc7b483);
+ scene.fog.density=.0065;
+ // Castle Siege II: a wider, three-lane valley and mirrored two-level keeps.
+ ctfBox(0,-.43,0,145,.43,79,0x74a45c);
+ for(let z of [-25,0,25])ctfBox(0,.018,z,125,.018,z===0?5:3.4,z===0?0xc9b78b:0xaeab82);
  for(let sign of [-1,1]){
   const team=sign===-1?0:1,c=ctfColors[team],stone=team?0xa49b8d:0x9ca7a5,trim=team?0x823b3b:0x366481;
   const X=u=>u*sign;
-  ctfBox(X(67),.065,0,25,.065,25,0xbdb7a2);
-  ctfBox(X(54),.14,0,12,.035,5.2,0x908a76);
-  // Main gate, flanking towers, perimeter walls with two side passages.
-  for(let z of [-17,17])ctfWall(X(42),z,1.25,9.2,9,stone,c);
-  ctfBox(X(42),7.1,0,1.65,1.3,7.65,stone,true,5.8);
-  ctfBox(X(42),8.6,0,1.8,.23,7.85,0xb8c0b7);
-  for(let z of [-6.9,6.9]){ctfBox(X(42),4.83,z,1.6,.82,.84,stone,true,4.01);ctfBox(X(42),3.8,z*1.095,1.55,1.35,.43,stone,true,2.45);}
-  for(let z of [-5.5,0,5.5])ctfBox(X(42),9.2,z,1.5,.6,1.25,trim);
-  ctfWall(X(92),0,1.4,25,9,stone,c);
-  for(let z of [-25,25]){
-   ctfWall(X(67),z,25,1.2,9,stone,c);
-   for(let u of [42,92]){
-    ctfBox(X(u),5.4,z,3.1,5.4,3.1,stone,true);
-    ctfBox(X(u),10.75,z,3.45,.48,3.45,trim);
-    for(let a of [-1,1])for(let b of [-1,1])ctfBox(X(u)+a*2.7,12,z+b*2.7,.68,1.05,.68,stone);
-    part(staticMesh,trim,X(u),12.4,z,1.7,1.8,1.7,3);
-   }
-  }
-  // Gate banners, raised doorway lintels, gold lamps.
-  for(let z of [-9,9]){
-   for(let side of [40.5,43.5]){
-    ctfBox(X(side),5.1,z,.12,2.05,1.05,trim);
-    ctfBox(X(side+(side<42?-.21:.21)),5.3,z,.12,.58,.53,c);
-    ctfBox(X(side),7.25,z,.23,.11,1.25,0xffd36a);
-    part(staticMesh,0xffd36a,X(side),2.72,z,.27,.35,.27,0);
-   }
-  }
-  // The rear keep contains three distinct accessible rooms: flag hall and flank rooms.
-  for(let z of [-20,-11,11,20]){
-   // Short wall segments create two doors into the flank rooms.
-   ctfWall(X(72),z,.8,2.2,6.5,stone,c);
-  }
-  for(let z of [-7.5,7.5]){
-   ctfWall(X(72),z,.8,1.7,6.5,stone,c);
-   ctfWall(X(82),z,9.3,.7,6.5,stone,c);
-  }
-  for(let z of [-16,16]){
-   ctfBox(X(72),5.8,z,.9,.6,2.6,trim,true,5.2);
-   ctfBox(X(82),7.2,z,9.15,.38,7.0,stone,true,6.8);
-   // Benches and vertical lamps in the side chambers, with open interior paths.
-   for(let u of [78,86]){ctfBox(X(u),.56,z+(z<0?-5:5),2.2,.55,.6,0x765744,true);part(staticMesh,0xffd56f,X(u),3.1,z+(z<0?-6:6),.26,.43,.26,0)}
-  }
-  ctfBox(X(72),6.25,0,1.0,.65,6.1,trim,true,5.6);
-  ctfBox(X(82),7.2,0,9.15,.38,7.0,0xb5b7a9,true,6.8);
-  ctfBox(X(84),7.75,0,7.5,.27,6.5,trim);
-  ctfBox(X(90.6),4.45,0,.12,2.65,2.5,trim);
-  let crest=part(staticMesh,c,X(90.43),4.6,0,.07,.8,.8,1);crest.rotation.x=pi/4;
-  for(let z of [-5.5,5.5]){ctfBox(X(88),3.2,z,.36,.16,.36,0x5e4a37);part(staticMesh,0xffcd6f,X(88),3.75,z,.22,.51,.22,3)}
-  for(let z of [-6.75,6.75])for(let u of [75,85])ctfBox(X(u),3,z,.4,3,.42,0xc4c0ac);
-
-  ctfBox(X(82),.16,0,9.05,.08,6.0,team?0x8e484c:0x457791);
-  // Walkable staircases to elevated open battlements, kept separate from ground-floor rooms.
-  for(let z of [-18,18]){
-   for(let i=0;i<14;i++){let u=49+i+.5,h=(i+1)*6/14;ctfBox(X(u),h*.5,z,.51,h*.5,4.0,i%2?0x9b9d90:0xb5b4a3)}
-   ctfBox(X(66),3,z,3,3,4,stone);
-   ctfBox(X(66),6.12,z,3,.12,4,0xccc7aa);
+  ctfBox(X(82),.06,0,34,.06,32,0xbab6a1);
+  ctfBox(X(76),.11,0,27,.035,5,0xa89c82);
+  // Three wide entrances: the gatehouse and two archways lined up with the flanks.
+  for(let z of [-30,-12.5,12.5,30])ctfWall(X(48),z,1.3,Math.abs(z)>20?2:6.5,9,stone,trim);
+  for(let z of [-24,0,24]){
+   ctfBox(X(48),7.1,z,1.6,1.3,z===0?6.2:5.3,stone,true,5.8);
+   ctfBox(X(48),8.55,z,1.85,.18,z===0?6.3:5.4,0xc6c8b9);
    for(let q of [-1,1]){
-    ctfBox(X(66),6.8,z+q*4.05,3,.8,.33,trim,true,6);
-    for(let u of [64,67.5])ctfBox(X(u),7.65,z+q*4.05,.55,.65,.5,stone);
+    ctfBox(X(46.5),4.8,z+q*4.7,.1,1.8,.72,trim);
+    ctfBox(X(46.35),5.1,z+q*4.7,.1,.55,.43,c);
+    part(staticMesh,0xffd66a,X(46.3),3,z+q*4.9,.29,.37,.29,0);
    }
-   ctfBox(X(69),6.8,z,.3,.8,4,trim,true,6);
-   // low railing on the stair edges; collision only above the rising stair surface.
-   for(let i=0;i<14;i++){let h=(i+1)*6/14;for(let q of [-1,1])ctfBox(X(49+i+.5),h+.42,z+q*4.14,.5,.4,.18,0x747b75);}
   }
-  // Capture pedestal and beacon. Flat center allows every animal to capture.
+  ctfWall(X(116),0,1.5,32,10,stone,trim);
+  for(let q of [-1,1]){
+   ctfWall(X(82),q*32,34,1.15,9,stone,trim);
+   for(let u of [48,116]){
+    ctfBox(X(u),5.6,q*32,3.3,5.6,3.3,stone,true);
+    ctfBox(X(u),11.2,q*32,3.7,.55,3.7,trim);
+    for(let a of [-1,1])for(let b of [-1,1])ctfBox(X(u)+a*2.9,12.5,q*32+b*2.9,.7,1.05,.7,stone);
+    part(staticMesh,trim,X(u),13,q*32,1.85,2.3,1.85,3);
+   }
+   // A ground-floor guard room with entry from the courtyard and flag hall.
+   ctfWall(X(77),q*12,7,.65,4.8,stone,trim);
+   ctfWall(X(77),q*6.5,4,.65,4.8,stone,trim);
+   ctfWall(X(84),q*9.25,.65,2.75,4.8,stone,trim);
+   ctfBox(X(77),5.02,q*9.25,7.6,.22,3.4,stone,true,4.8);
+   ctfBox(X(76),.48,q*9.5,2.5,.48,.6,0x806343,true);
+   // Six-unit staircase, full elevated gallery/room, and a rear stair to the flag.
+   const z=q*23;
+   for(let i=0;i<18;i++){
+    let u=56+i+.5,h=(i+1)/3;
+    ctfBox(X(u),h*.5,z,.51,h*.5,5,i%2?0xb1b3a5:0x9ca49a);
+    for(let v of [18,28])ctfBox(X(u),h+.48,q*v,.5,.48,.21,trim);
+   }
+   // Gallery is also an upper-floor tactical route with cover and an open overlook.
+   ctfBox(X(89.5),3,z,15.5,3,5,stone);
+   ctfBox(X(89.5),5.99,z,15.5,.10,5,0xd5ccad);
+   ctfBox(X(89.5),6.67,q*28,15.5,.65,.24,trim,true,6);
+   ctfBox(X(83),6.67,q*18,9,.65,.24,trim,true,6);
+   ctfBox(X(103.5),6.67,q*18,1.5,.65,.24,trim,true,6);
+   ctfBox(X(105),6.67,z,.24,.65,5,trim,true,6);
+   // Room with a broad doorway at either end; the corridor stays open.
+   for(let u of [81,87]){
+    ctfBox(X(u),7.35,q*25.9,.65,1.35,1.75,stone,true,6);
+    ctfBox(X(u),8.65,q*25.9,.81,.16,1.85,trim);
+   }
+   ctfBox(X(84),9.1,q*26,4,.18,2.15,stone,true,8.92);
+   for(let u of [76,80,88,94,100,104])ctfBox(X(u),7.6,q*28,.48,.35,.43,stone);
+   ctfBox(X(92),7.25,q*18.25,.3,1.25,.3,stone);
+   // Walk DOWN from the gallery through the open inner edge into the flag hall.
+   for(let i=0;i<22;i++){
+    let v=7+(i+.5)*.5,h=(i+1)*6/22;
+    ctfBox(X(97),h*.5,q*v,5,h*.5,.26,i%2?0xb1b3a5:0x9ca49a);
+    for(let u of [92,102])ctfBox(X(u),h+.44,q*v,.20,.44,.26,trim);
+   }
+   // Side banners visible from the lower courtyard; torches and a balcony window.
+   ctfBox(X(85),4.1,q*17.98,2.5,1.65,.09,trim);
+   ctfBox(X(85),4.35,q*17.88,1.05,.7,.08,c);
+   part(staticMesh,0xffd66a,X(90),6.85,q*27.2,.25,.36,.25,0);
+  }
+  // Central flag hall, open from the courtyard and both upper-room stair exits.
+  ctfBox(X(100),.14,0,12,.08,6.3,team?0x8e484c:0x457791);
+  for(let z of [-6.7,6.7])for(let u of [90,109])ctfBox(X(u),2.8,z,.46,2.8,.46,stone,true);
+  ctfBox(X(114.2),5,0,.15,2.85,3.15,trim);
+  let crest=part(staticMesh,c,X(114),5.5,0,.09,1.1,1.1,1);crest.rotation.x=pi/4;
   let p=ctfHome(team);
-  part(staticMesh,trim,p.x,.12,p.z,3.6,.12,3.6,2);
-  part(staticMesh,c,p.x,.28,p.z,3.15,.045,3.15,5).rotation.x=pi/2;
+  part(staticMesh,trim,p.x,.12,p.z,3.8,.12,3.8,2);
+  part(staticMesh,c,p.x,.28,p.z,3.4,.045,3.4,5).rotation.x=pi/2;
   part(staticMesh,0xe5c778,p.x,.23,p.z,1.22,.23,1.22,2);
-  let beacon=part(staticMesh,c,p.x,7.9,p.z,1.5,.12,1.5,5);beacon.rotation.x=pi/2;
-  // Colored roofs and rear crests visible from the middle of the arena.
-  ctfBox(X(90.4),5.2,0,.14,1.6,2.0,trim);
-  for(let z of [-32,32])for(let u of [48,68,88])wildTree(X(u),0,z,team?5:1);
+  part(staticMesh,c,p.x,7.95,p.z,1.5,.12,1.5,5).rotation.x=pi/2;
+  for(let z of [-44,44])for(let u of [50,72,94,114])wildTree(X(u),0,z,team?5:1);
  }
- // Central lane, low cover, grass and trees off the main route.
- for(let z of [-11,11])for(let x of [-22,0,22]){ctfBox(x,1.25,z,2.5,1.25,1.4,0x87917c,true);ctfBox(x,2.5,z,2.6,.14,1.5,0xb0b4a4);}
- for(let i=0;i<180;i++){
-  let x=(Math.sin(i*73.71)*.5+.5)*210-105,z=(Math.cos(i*41.3)*.5+.5)*100-50;
-  if(Math.abs(z)<8||Math.abs(x)>39&&Math.abs(z)<28||solid(x,z,0,1))continue;
+ // Three clear approach lanes separated by staggered rock walls, not a single funnel.
+ for(let sign of [-1,1])for(let i=0;i<4;i++){
+  let x=sign*(8+i*10),z=(i%2?1:-1)*12.5;
+  ctfBox(x,1.2,z,3.4,1.2,1.6,0x87917c,true);
+  ctfBox(x,2.4,z,3.5,.14,1.7,0xb0b4a4);
+ }
+ for(let z of [-37,37])for(let x of [-33,0,33])ctfBox(x,1.5,z,2.8,1.5,1.8,0x89937b,true);
+ for(let i=0;i<235;i++){
+  let x=(Math.sin(i*73.71)*.5+.5)*250-125,z=(Math.cos(i*41.3)*.5+.5)*120-60;
+  if([0,25,-25].some(l=>Math.abs(z-l)<5)||Math.abs(x)>46&&Math.abs(z)<34||solid(x,z,0,1))continue;
   for(let j=-1;j<=1;j++){let p=part(staticMesh,i%4?0x488b38:0xe9b84b,x+j*.24,.24,z,.12,.41,.12,3);p.rotation.z=j*.37;p.userData.wind=2}
  }
- for(let z of [-46,46])for(let x=-106;x<=106;x+=9){
-  let h=4.5+2*Math.sin(x*.36);part(staticMesh,0x4a7962,x,h*.42,z,6,h,5,0);
- }
- for(let i=0;i<28;i++){let x=-105+i*7.7,z=i%2?42:-42;wildTree(x,0,z,i%2?1:3)}
+ for(let z of [-57,57])for(let x=-126;x<=126;x+=10){let h=4.5+2*Math.sin(x*.36);part(staticMesh,0x4a7962,x,h*.42,z,6,h,5,0)}
+ for(let i=0;i<24;i++){let x=-118+i*10,z=i%2?50:-50;wildTree(x,0,z,i%2?1:3)}
  scene.add(staticMesh);batchWorld(staticMesh);
  for(let f of ctf.flags)f.mesh=ctfFlagModel(f.team);
  ship.visible=false;ring.visible=false;
 }
 function ctfSpawn(a){
- let sign=a.id===0?-1:1,i=a.index%15,spots=[[-48,0],[-49,-3.7],[-49,3.7],[-55,-9],[-55,9],[-60,-6],[-60,6],[-62,-2],[-62,2],[-64,-9],[-64,9],[-66,-4],[-66,4],[-59,-11],[-59,11]];
- let [x,z]=spots[i];return {x:Math.abs(x)*sign,z};
+ let sign=a.id===0?-1:1,i=a.index%CTF_TEAM,spots=[[62,0],[53,-23],[53,23],[66,3],[96,-4],[96,4],[64,14]];
+ let [x,z]=spots[i];return {x:x*sign,z};
 }
 function ctfResetActor(a){
  const pos=ctfSpawn(a),r=a.remote,old=a.shadow,m=a.m,t=a.t,id=a.id,index=a.index;
@@ -3384,14 +3393,14 @@ function ctfResetActor(a){
 function setupCTF(){
  netIsland();warm=0;air=aboard=false;time=0;clock=0;radius=initialRadius;progressAwarded=false;matchRank=null;kills=assists=0;
  teams=[{types:[],next:0},{types:[],next:0}];actors=[];
- for(let i=0;i<30;i++){
-  let id=i<15?0:1,t=i===0?selected:(i<3&&netType(i)!=null?netType(i):i%8);
+ for(let i=0;i<CTF_TEAM*2;i++){
+  let id=i<CTF_TEAM?0:1,t=i===0?selected:(i<3&&netType(i)!=null?netType(i):i%8);
   let a=fighter(t,id,0,0,i),p=ctfSpawn(a);a.x=p.x;a.z=p.z;
   Object.assign(a,{lv:5,bag:[1,1],charge:0,landed:true,dead:false,down:false,face:id===0?pi/2:-pi/2,spawnShieldUntil:2,respawnAt:Infinity,nextCast:rand(1,3)});
   actors.push(a);teams[id].types.push(t);
  }
  me=actors[0];ctf.wallLast=performance.now();yaw=-pi/2; pitch=.16;cam.clearViewOffset(); ship.visible=ring.visible=false;finishTutorial();
- ctfMountHUD();say('Steal the enemy flag and bring it back to your pedestal!');
+ ctfMountHUD();say('Three routes: main gate or upper galleries. Return the red flag to your pedestal!');
 }
 function ctfDrop(a){
  for(let f of ctf.flags)if(f.carrier===a.index){
@@ -3441,41 +3450,147 @@ function ctfFlagVisuals(){
    const cloth=f.mesh.userData.cloth;if(cloth){for(let p of cloth.children)if(p.userData.segment!=null)p.position.z=.2*S(time*6-p.userData.segment*.5)}}
  }
 }
-function ctfWaypoint(a,goal){
- let ax=Math.abs(a.x),gx=Math.abs(goal.x),as=Math.sign(a.x),gs=Math.sign(goal.x),inside=ax>=42.6&&Math.abs(a.z)<25;
- if(inside&&(gs!==as||gx<39||Math.abs(goal.z)>25)){
-  if(ax>70.5&&Math.abs(a.z)>5.5)return {x:as*66,z:Math.sign(a.z)*16};
-  if(Math.abs(a.z)>5.8&&ax>43)return {x:as*54,z:0};
-  return {x:as*38,z:0}
+// Navigation uses a collision-checked, height-aware grid, shared by all bots.
+const CTF_NAV_STEP=2.5,CTF_NAV_W=101,CTF_NAV_H=49;
+function ctfNavClear(a,b){
+ let distance=Math.hypot(b.x-a.x,b.z-a.z),n=Math.max(1,Math.ceil(distance/.5)),h=ctfFloor(a.x,a.z);
+ for(let i=1;i<=n;i++){
+  const x=a.x+(b.x-a.x)*i/n,z=a.z+(b.z-a.z)*i/n,y=ctfFloor(x,z);
+  if(Math.abs(x)>CTF_X||Math.abs(z)>CTF_Z||Math.abs(y-h)>.66||solid(x,z,y+.18,.62))return false;
+  h=y;
  }
- if(gs&&gx>=42.6&&Math.abs(goal.z)<25&&(!inside||as!==gs))return {x:gs*44,z:0};
- return goal;
+ return true;
+}
+function ctfNavBuild(){
+ const nodes=Array.from({length:CTF_NAV_W*CTF_NAV_H},(_,i)=>{
+  let x=(i%CTF_NAV_W)*CTF_NAV_STEP-CTF_X,z=Math.floor(i/CTF_NAV_W)*CTF_NAV_STEP-CTF_Z;
+  return solid(x,z,ctfFloor(x,z)+.18,.73)?null:{i,x,z,edges:[]};
+ });
+ for(let p of nodes)if(p){
+  for(let dz=-1;dz<=1;dz++)for(let dx=-1;dx<=1;dx++){
+   if(!dx&&!dz)continue;
+   let gx=p.i%CTF_NAV_W+dx,gz=Math.floor(p.i/CTF_NAV_W)+dz;
+   if(gx<0||gx>=CTF_NAV_W||gz<0||gz>=CTF_NAV_H)continue;
+   const q=nodes[gx+gz*CTF_NAV_W];
+   if(q&&ctfNavClear(p,q))p.edges.push([q.i,Math.hypot(dx,dz)*CTF_NAV_STEP+Math.abs(ctfFloor(p.x,p.z)-ctfFloor(q.x,q.z))*.4]);
+  }
+ }
+ return nodes;
+}
+function ctfNavNearest(nodes,p,allowBlocked=false){
+ let gx=Math.round((p.x+CTF_X)/CTF_NAV_STEP),gz=Math.round((p.z+CTF_Z)/CTF_NAV_STEP),best=null,score=Infinity;
+ for(let dz=-4;dz<=4;dz++)for(let dx=-4;dx<=4;dx++){
+  let x=gx+dx,z=gz+dz;if(x<0||z<0||x>=CTF_NAV_W||z>=CTF_NAV_H)continue;
+  const q=nodes[x+z*CTF_NAV_W];if(!q)continue;
+  const d=dist(p,q);if(d<score&&(allowBlocked||ctfNavClear(p,q))){best=q;score=d}
+ }
+ return best;
+}
+function ctfPath(nodes,a,b){
+ if(ctfNavClear(a,b))return [{x:b.x,z:b.z}];
+ const start=ctfNavNearest(nodes,a),goal=ctfNavNearest(nodes,b)||ctfNavNearest(nodes,b,true);
+ if(!start||!goal)return [];
+ const cost=new Float32Array(nodes.length).fill(Infinity),parent=new Int32Array(nodes.length).fill(-1),heap=[];
+ const push=(i,s)=>{let p=heap.length;heap.push({i,s});while(p){let q=(p-1)>>1;if(heap[q].s<=s)break;heap[p]=heap[q];p=q}heap[p]={i,s}};
+ const pop=()=>{let top=heap[0],end=heap.pop();if(heap.length){let p=0;while(p*2+1<heap.length){let q=p*2+1;if(q+1<heap.length&&heap[q+1].s<heap[q].s)q++;if(heap[q].s>=end.s)break;heap[p]=heap[q];p=q}heap[p]=end}return top};
+ cost[start.i]=0;push(start.i,dist(start,goal));
+ while(heap.length){
+  let {i,s}=pop(),p=nodes[i];if(s>cost[i]+dist(p,goal)+.01)continue;
+  if(i===goal.i){let path=ctfNavClear(goal,b)?[{x:b.x,z:b.z}]:[];for(let j=i;j!==-1;j=parent[j])path.unshift(nodes[j]);while(path.length>1&&dist(a,path[0])<.65)path.shift();return path}
+  for(let [j,w] of p.edges){let c=cost[i]+w;if(c>=cost[j]-.0001)continue;cost[j]=c;parent[j]=i;push(j,c+dist(nodes[j],goal))}
+ }
+ return [];
+}
+function ctfRole(a){return a.index%CTF_TEAM}
+function ctfLane(a){return [0,-1,1,0,0,0,1][ctfRole(a)]}
+function ctfAttackPoints(a,enemy){
+ const sign=enemy.team===0?-1:1,lane=ctfLane(a),points=[];
+ if(Math.sign(a.x)!==sign||Math.abs(a.x)<46){
+  // The two flanks enter separate side gates instead of queueing at the center.
+  if(Math.sign(a.x)!==sign&&Math.abs(a.x)>48)points.push({x:-sign*43,z:lane*24});
+  if(Math.sign(a.x)!==sign)points.push({x:0,z:lane*25+(lane?0:(ctfRole(a)===3?3:-3))});
+  points.push({x:sign*51,z:lane*24});
+ }
+ if(lane&&Math.abs(a.x)<92)points.push({x:sign*55,z:lane*23},{x:sign*76,z:lane*23},{x:sign*97,z:lane*23},{x:sign*97,z:lane*9});
+ return points.concat([{x:enemy.x,z:enemy.z}]);
+}
+function ctfReturnPoints(a,home){
+ const sign=a.id===0?-1:1,lane=ctfLane(a);
+ let points=[];
+ if(Math.sign(a.x)!==sign&&Math.abs(a.x)>49){
+  if(lane)points.push({x:-sign*97,z:lane*9},{x:-sign*97,z:lane*23},{x:-sign*76,z:lane*23},{x:-sign*54,z:lane*23});
+  points.push({x:-sign*43,z:lane*24});
+ }
+ if(Math.sign(a.x)!==sign)points.push({x:0,z:lane*25},{x:sign*51,z:lane*24});
+ if(lane&&(Math.sign(a.x)!==sign||Math.abs(a.x)<90))points.push({x:sign*55,z:lane*23},{x:sign*76,z:lane*23},{x:sign*97,z:lane*23},{x:sign*97,z:lane*9});
+ return points.concat([home]);
+}
+function ctfMission(a){
+ const mine=ctf.flags[a.id],enemy=ctf.flags[1-a.id],home=ctfHome(a.id),role=ctfRole(a),
+ carrier=mine.carrier>=0?actors[mine.carrier]:null,ally=enemy.carrier>=0?actors[enemy.carrier]:null,
+ nearEnemies=actors.filter(b=>b.id!==a.id&&!b.dead&&Math.abs(b.x-home.x)<45);
+ const isGuard=(role===4||role===5)&&actors.some(b=>b!==a&&b.id===a.id&&!b.dead&&ctfRole(b)<4);
+ if(enemy.carrier===a.index)return {key:'return',points:()=>ctfReturnPoints(a,home)};
+ if(mine.status===2&&(isGuard||role===6||dist(a,mine)<22))return {key:'recover',goal:mine};
+ if(carrier&&!carrier.dead&&(isGuard||role===6||dist(a,carrier)<28))return {key:'intercept',goal:carrier};
+ if(ally&&!ally.dead&&!isGuard&&(role===0||role===3||role===6))return {key:'escort',goal:{x:ally.x+(home.x>0?4:-4),z:ally.z+(role===3?-4:4)}};
+ if(isGuard){
+  const threat=nearEnemies.filter(b=>dist(a,b)<24&&Math.abs(alt(a)-alt(b))<4&&visibleLine(a,b)).sort((x,y)=>dist(a,x)-dist(a,y))[0];
+  if(threat)return {key:'guard-fight',goal:threat};
+  // Opposite wings, with patrols through the flag hall rather than a stationary line.
+  const side=role===4?-1:1,sgn=Math.sign(home.x),patrol=[{x:sgn*97,z:side*4},{x:sgn*88,z:side*12},{x:sgn*72,z:side*16},{x:sgn*93,z:side*4}];
+  return {key:'guard-'+Math.floor(time/7)%patrol.length,goal:patrol[(Math.floor(time/7)+role)%patrol.length]};
+ }
+ if(role===6&&mine.status===0&&!ally&&nearEnemies.length)return {key:'support',goal:nearEnemies.sort((x,y)=>dist(a,x)-dist(a,y))[0]};
+ if(enemy.status===0)return {key:'raid',points:()=>ctfAttackPoints(a,enemy)};
+ if(enemy.status===2)return {key:'steal-dropped',goal:enemy};
+ if(ally&&!ally.dead)return {key:'escort',goal:{x:ally.x+(home.x>0?2:-2),z:ally.z+(role%2?5:-5)}};
+ return {key:'raid',points:()=>ctfAttackPoints(a,enemy)};
+}
+function ctfNavigate(a,mission){
+ if(a.ctfMission!==mission.key){
+  a.ctfMission=mission.key;a.ctfPoints=mission.points?mission.points():[];a.ctfPath=[];a.ctfPathGoal=null;a.ctfRepath=0;
+ }
+ while(a.ctfPoints?.length>1&&dist(a,a.ctfPoints[0])<1.65&&Math.abs(ctfFloor(a.x,a.z)-ctfFloor(a.ctfPoints[0].x,a.ctfPoints[0].z))<.8){a.ctfPoints.shift();a.ctfPath=[];a.ctfPathGoal=null}
+ const goal=mission.goal||a.ctfPoints?.[0];if(!goal)return [0,0];a.seek=goal;
+ if(dist(a,goal)<.75)return [0,0];
+ const changed=!a.ctfPathGoal||dist(a.ctfPathGoal,goal)>3;
+ if(changed||!a.ctfPath||time>=a.ctfRepath){
+  if(!ctf.nav)ctf.nav=ctfNavBuild();
+  a.ctfPath=ctfPath(ctf.nav,a,goal);a.ctfPathGoal={x:goal.x,z:goal.z};a.ctfRepath=time+1.2+(a.index%7)*.09;
+ }
+ while(a.ctfPath.length>1&&dist(a,a.ctfPath[0])<.9)a.ctfPath.shift();
+ let p=a.ctfPath[0];
+ // Smooth the grid path when the next segment is actually traversable.
+ if(a.ctfPath.length>1&&ctfNavClear(a,a.ctfPath[1])){a.ctfPath.shift();p=a.ctfPath[0]}
+ if(!p)return [0,0];
+ let dx=p.x-a.x,dz=p.z-a.z,d=Math.hypot(dx,dz)||.01,scale=Math.min(1,d/.9);
+ return [dx/d*scale,dz/d*scale];
 }
 function ctfBot(a,dt){
- let mine=ctf.flags[a.id],enemy=ctf.flags[1-a.id],home=ctfHome(a.id),carried=enemy.carrier===a.index,role=a.index%15;
- let carrier=mine.carrier>=0?actors[mine.carrier]:null,ally=enemy.carrier>=0?actors[enemy.carrier]:null;
- let goal;
- if(carried)goal=home;
- else if(mine.status===2&&dist(a,mine)<28)goal=mine;
- else if(carrier&&!carrier.dead&&(role<5||dist(a,carrier)<22))goal=carrier;
- else if(role>=11&&!ally){goal={x:home.x*.81,z:(role-12.5)*5.2};if(dist(a,goal)<2)goal={x:home.x,z:(role-12.5)*2.8}}
- else if(ally&&!ally.dead){goal={x:ally.x+(home.x>0?3:-3),z:ally.z+(role%3-1)*3}}
- else goal=enemy;
+ const mission=ctfMission(a),carried=mission.key==='return',role=ctfRole(a);
+ let [dx,dz]=ctfNavigate(a,mission);
  let target=a.focus;
- if(a.think<=time||!target||target.dead||dist(a,target)>32){a.focus=target=selectTarget(a);a.think=time+rand(.15,.32)}
+ if(a.think<=time||!target||target.dead||dist(a,target)>32){a.focus=target=selectTarget(a);a.think=time+rand(.18,.34)}
+ const stolen=ctf.flags[a.id].carrier,carrier=actors[stolen];
  if(carrier&&!carrier.dead&&dist(a,carrier)<28&&visibleLine(a,carrier))target=a.focus=carrier;
  if(target&&(target.dead||!visibleLine(a,target)||hiddenFrom(a,target)))target=null;
- const objective=ctfWaypoint(a,goal);a.seek=objective;
- let [dx,dz]=dist(a,objective)>1.35?steer(a,objective):[0,0];
  if(target){
-  let r=dist(a,target),ang=Math.atan2(target.x-a.x,target.z-a.z);
-  // Defenders intercept, attackers continue the objective rather than camping in fights.
-  if(!carried&&role>=11&&r<20&&Math.abs(target.x-home.x)<32){let d=Math.max(.01,r),approach=clamp((r-reach[a.t]*.7)*.6,-.4,1);dx=(target.x-a.x)/d*approach;dz=(target.z-a.z)/d*approach}
+  const r=dist(a,target),ang=Math.atan2(target.x-a.x,target.z-a.z);
+  // Defenders strafe while fighting; carriers keep moving toward their base.
+  if(!carried&&['guard-fight','intercept','support'].includes(mission.key)&&r<reach[a.t]*.95&&Math.abs(alt(a)-alt(target))<2.5){
+   const approach=clamp((r-reach[a.t]*.68)*.4,-.35,.65),d=r||1,x=(target.x-a.x)/d,z=(target.z-a.z)/d,s=S(time*2.1+role*1.8)*.62;
+   if(ctfNavClear(a,{x:a.x+(x*approach-z*s)*1.5,z:a.z+(z*approach+x*s)*1.5})){dx=x*approach-z*s;dz=z*approach+x*s}
+  }
   a.face+=Math.atan2(S(ang-a.face),C(ang-a.face))*Math.min(1,dt*12);
   if(!carried&&time>=a.nextCast){checkCast(a,target,r);a.nextCast=time+rand(.7,1.3)}
   if(a.cd<=time&&a.stun<=time&&r<=reach[a.t]&&(!a.rush||a.t===7))attack(a,target);
  }else if(Math.hypot(dx,dz)>.1){let ang=Math.atan2(dx,dz);a.face+=Math.atan2(S(ang-a.face),C(ang-a.face))*Math.min(1,dt*12)}
- for(let b of actors)if(a!==b&&!b.dead){let r=dist(a,b);if(r>.01&&r<1.8){dx+=(a.x-b.x)/r*(1.8-r)*.68;dz+=(a.z-b.z)/r*(1.8-r)*.68}}
+ // Local avoidance separates teammates, especially on broad routes, without blocking stairways.
+ for(let b of actors)if(a!==b&&!b.dead&&Math.abs(alt(a)-alt(b))<2.4){
+  let r=dist(a,b),space=a.id===b.id?2.6:1.5;
+  if(r>.05&&r<space){let push=(space-r)*.36;dx+=(a.x-b.x)/r*push;dz+=(a.z-b.z)/r*push}
+ }
  return [dx,dz];
 }
 function ctfTick(dt){
@@ -3521,8 +3636,8 @@ function ctfDraw(){
  $('ctfBlue').textContent=ctf.score[0];$('ctfRed').textContent=ctf.score[1];
  $('ctfTimer').textContent=ctf.overtime?'OVERTIME':ctfFormat(ctf.remaining);
  $('ctfTimer').className=ctf.overtime?'overtime':'';
- $('ctfBlueFlag').textContent='FLAG '+fmt(ctf.flags[0])+' · '+alive[0]+'/15 ALIVE';
- $('ctfRedFlag').textContent='FLAG '+fmt(ctf.flags[1])+' · '+alive[1]+'/15 ALIVE';
+ $('ctfBlueFlag').textContent='FLAG '+fmt(ctf.flags[0])+' · '+alive[0]+'/'+CTF_TEAM+' ALIVE';
+ $('ctfRedFlag').textContent='FLAG '+fmt(ctf.flags[1])+' · '+alive[1]+'/'+CTF_TEAM+' ALIVE';
  $('ctfSub').textContent=ctf.overtime?'NEXT CAPTURE WINS · NO RESPAWNS':'FIRST TO 3 CAPTURES';
  $('count').textContent='CASTLE SIEGE';
  $('aim').hidden=!!a.dead;$('aim').style.color=a.focus?'#ffdd3e':'white';
@@ -3531,24 +3646,24 @@ function ctfDraw(){
  $('stats').innerHTML='<b>LV 5</b> &nbsp; '+names[a.t]+' &nbsp; '+Math.max(0,Math.ceil(a.hp))+' HP'+bar(a.hp/a.max,'#49ec88')+'<span style="color:#6afaff">SHIELD '+Math.ceil(a.shield)+'/75</span>'+bar((a.shield+a.temp)/75,'#27dcff');
  hudSkills();hotbar();
  const stolen=ctf.flags[1].carrier===a.index;
- $('note').innerHTML=a.dead?'<b>'+ (ctf.overtime?'OUT FOR OVERTIME':'RESPAWNING '+Math.max(0,Math.ceil((a.respawnAt||time)-time))+'s')+'</b><br>'+ (ctf.overtime?'Spectating teammates':'Prepare to return'):stolen?'<b>YOU HAVE THE ENEMY FLAG</b><br>Return to your blue pedestal':until>time?notice:'<b>CAPTURE THE FLAG</b><br>'+ (Math.abs(a.x)>42?'Castle keep':'Courtyard')+' · Enemy flag is red';
+ $('note').innerHTML=a.dead?'<b>'+ (ctf.overtime?'OUT FOR OVERTIME':'RESPAWNING '+Math.max(0,Math.ceil((a.respawnAt||time)-time))+'s')+'</b><br>'+ (ctf.overtime?'Spectating teammates':'Prepare to return'):stolen?'<b>YOU HAVE THE ENEMY FLAG</b><br>Return to your blue pedestal':until>time?notice:'<b>CAPTURE THE FLAG</b><br>'+ (ctfFloor(a.x,a.z)>3?'Upper gallery':Math.abs(a.x)>48?'Castle keep':'Courtyard')+' · Enemy flag is red';
  $('use').textContent=a.dead?'':stolen?'RETURN TO YOUR BASE':a.spawnShieldUntil>time?'SPAWN SHIELD':'Touch enemy flag to steal it';
  $('team').innerHTML='<span class="rankHud">SAPPHIRE TEAM &nbsp; / &nbsp; '+kills+' K &nbsp; '+ctf.score[0]+' TEAM CAPS</span>';
  let map=$('map'),c=map.getContext('2d'),size=bigMap?640:224;map.className=bigMap?'big':'';if(map.width!==size)map.width=map.height=size;
- const scale=size/220,px=x=>size*.5+x*scale,pz=z=>size*.5+z*scale;
- c.fillStyle='#254938';c.fillRect(0,0,size,size);c.fillStyle='#778a64';c.fillRect(px(-105),pz(-49),210*scale,98*scale);
- c.fillStyle='#b6ac87';c.fillRect(px(-104),pz(-6),208*scale,12*scale);
+ const scale=size/260,px=x=>size*.5+x*scale,pz=z=>size*.5+z*scale;
+ c.fillStyle='#254938';c.fillRect(0,0,size,size);c.fillStyle='#778a64';c.fillRect(px(-CTF_X),pz(-CTF_Z),CTF_X*2*scale,CTF_Z*2*scale);
+ c.fillStyle='#b6ac87';for(let z of [-25,0,25])c.fillRect(px(-124),pz(z-3),248*scale,6*scale);
  for(let id of [0,1]){
-  let x=id?42:-92;c.fillStyle=id?'#6e383b':'#315b77';c.fillRect(px(x),pz(-25),50*scale,50*scale);
-  c.strokeStyle=id?'#ff6969':'#5ddaff';c.lineWidth=2;c.strokeRect(px(x),pz(-25),50*scale,50*scale);
-  c.fillStyle='#d2c8a4';let front=id?42:-42;c.fillRect(px(front)-2,pz(-6),4,12*scale)
+  let x=id?48:-116;c.fillStyle=id?'#6e383b':'#315b77';c.fillRect(px(x),pz(-32),68*scale,64*scale);
+  c.strokeStyle=id?'#ff6969':'#5ddaff';c.lineWidth=2;c.strokeRect(px(x),pz(-32),68*scale,64*scale);
+  c.fillStyle='#d2c8a4';let front=id?48:-48;for(let z of [-24,0,24])c.fillRect(px(front)-2,pz(z-5),4,10*scale);c.fillStyle=id?'#df9a83':'#9fcaec';let wing=id?74:-105;for(let z of [-28,18])c.fillRect(px(wing),pz(z),31*scale,10*scale)
  }
  const dot=(x,z,r,col)=>{c.beginPath();c.arc(px(x),pz(z),r,0,pi*2);c.fillStyle=col;c.fill()};
  for(let b of actors)if(!b.dead&&(b.id===0||dist(a,b)<28&&visibleLine(a,b)))dot(b.x,b.z,b.id?2.4:2.9,b.id?'#ff5858':'#55e5ff');
  for(let f of ctf.flags){dot(f.x,f.z,6,f.team?'#ff4949':'#16a9ff');dot(f.x,f.z,2.5,'white')}
  if(ping&&ping.end>time)dot(ping.x,ping.z,5,'#ffda39');
  dot(a.x,a.z,4.5,'white');dot(a.x-7*S(yaw),a.z-7*C(yaw),2,'#ffdc49');
- if(bigMap){c.font='bold 14px Arial';c.textAlign='center';c.fillStyle='white';c.fillText('SAPPHIRE KEEP',px(-67),pz(-30));c.fillText('CRIMSON KEEP',px(67),pz(-30))}
+ if(bigMap){c.font='bold 14px Arial';c.textAlign='center';c.fillStyle='white';c.fillText('SAPPHIRE KEEP',px(-82),pz(-35));c.fillText('CRIMSON KEEP',px(82),pz(-35))}
 }
 function ctfFinish(){
  if(!playing||ctf.winner===null)return;
@@ -3585,7 +3700,7 @@ requestAnimationFrame(loop)
 // Host's browser runs the whole match (bots included). Friends take over the host's
 // Trios teammate slots: they send inputs, the host sends back world snapshots.
 (function(){
-const CODE_CHARS='ABCDEFGHJKLMNPQRSTUVWXYZ23456789',PREFIX='primalroyale-sq-v3-',CODE_LEN=8,PROTOCOL=3,SNAP_HZ=20,INPUT_HZ=30
+const CODE_CHARS='ABCDEFGHJKLMNPQRSTUVWXYZ23456789',PREFIX='primalroyale-sq-v4-',CODE_LEN=8,PROTOCOL=4,SNAP_HZ=20,INPUT_HZ=30
 const qs=new URLSearchParams(location.search)
 const peerOpts={debug:0,config:{iceServers:[{urls:'stun:stun.l.google.com:19302'},{urls:'stun:stun1.l.google.com:19302'}]}}
 // Custom test signaling is intentionally unavailable on the published origin.
@@ -3645,7 +3760,7 @@ function spendRate(state,now,rate,burst){
  let b=state.rate;b.tokens=Math.min(burst,b.tokens+Math.max(0,now-b.at)*rate/1000);b.at=now
  if(b.tokens<1)return false;b.tokens--;return true
 }
-const validCTFRoster=m=>!own(m,'ctf')||m.ctf===true&&m.warm===0&&m.roster.length===30&&m.roster.every(r=>r[0]<30&&r[2]===(r[0]<15?0:1)&&r[1]<8&&Math.abs(r[3])<=105&&Math.abs(r[4])<=49)
+const validCTFRoster=m=>!own(m,'ctf')||m.ctf===true&&m.warm===0&&m.roster.length===14&&m.roster.every(r=>r[0]<14&&r[2]===(r[0]<7?0:1)&&r[1]<8&&Math.abs(r[3])<=125&&Math.abs(r[4])<=60)
 const validRoster=m=>int(m.seed,0,2147483647)&&flag(m.flood)&&int(m.me,1,2)&&num(m.warm,0,120)&&arr(m.roster,168)&&m.roster.length>=3&&new Set(m.roster.map(r=>Array.isArray(r)?r[0]:null)).size===m.roster.length&&m.roster.every(r=>tuple(r,5)&&int(r[0],0,167)&&int(r[1],0,8)&&int(r[2],0,167)&&validCoords(r[3],r[4]))&&m.roster.some(r=>r[0]===m.me&&r[1]<8&&r[2]===0)&&validCTFRoster(m)
 const validLobby=m=>arr(m.members,3)&&m.members.length>=1&&m.members.every(v=>only(v,['name','type','skin','host','slot','you'])&&validAlias(v.name)&&int(v.type,0,7)&&int(v.skin,0,3)&&int(v.slot,0,2)&&(!own(v,'host')||flag(v.host))&&(!own(v,'you')||flag(v.you)))&&new Set(m.members.map(v=>v.slot)).size===m.members.length&&m.members.some(v=>v.host&&v.slot===0)
 const validActorRow=r=>tuple(r,23)&&int(r[0],0,167)&&int(r[1],0,8)&&int(r[2],0,167)&&r.slice(3).every(v=>num(v,-1e6,1e6))&&validCoords(r[3],r[5])&&num(r[4],-20,200)&&num(r[8],-2000,2000)&&num(r[9],1,500)&&num(r[10],0,500)&&int(r[11],1,5)&&int(r[12],0,127)
@@ -3676,8 +3791,8 @@ function validEvent(e){
  if(n==='report')return tuple(a,3)&&num(a[2],0,1000)
  return false
 }
-const validCTFFlag=f=>tuple(f,5)&&int(f[0],-1,29)&&num(f[1],-105,105)&&num(f[2],-49,49)&&num(f[3],0,50)&&int(f[4],0,2)&&(f[4]===1?f[0]>=0:f[0]===-1)
-const validCTFSnapshot=m=>!own(m,'ctf')||tuple(m.ctf,7)&&int(m.ctf[0],0,3)&&int(m.ctf[1],0,3)&&flag(m.ctf[2])&&num(m.ctf[3],0,900)&&validCTFFlag(m.ctf[4])&&validCTFFlag(m.ctf[5])&&(m.ctf[4][0]===-1||m.ctf[4][0]>=15)&&(m.ctf[5][0]===-1||m.ctf[5][0]<15)&&num(m.ctf[6],0,5.1)&&m.total===2&&m.warm===0&&m.a.length===30&&m.a.every(r=>r[0]<30&&r[2]===(r[0]<15?0:1))
+const validCTFFlag=f=>tuple(f,5)&&int(f[0],-1,13)&&num(f[1],-125,125)&&num(f[2],-60,60)&&num(f[3],0,50)&&int(f[4],0,2)&&(f[4]===1?f[0]>=0:f[0]===-1)
+const validCTFSnapshot=m=>!own(m,'ctf')||tuple(m.ctf,7)&&int(m.ctf[0],0,3)&&int(m.ctf[1],0,3)&&flag(m.ctf[2])&&num(m.ctf[3],0,900)&&validCTFFlag(m.ctf[4])&&validCTFFlag(m.ctf[5])&&(m.ctf[4][0]===-1||m.ctf[4][0]>=7)&&(m.ctf[5][0]===-1||m.ctf[5][0]<7)&&num(m.ctf[6],0,5.1)&&m.total===2&&m.warm===0&&m.a.length===14&&m.a.every(r=>r[0]<14&&r[2]===(r[0]<7?0:1)&&Math.abs(r[3])<=125&&Math.abs(r[5])<=60)
 function validSnapshot(m){
  return int(m.seq,1,2147483647)&&num(m.time,0,own(m,'ctf')?1000000:7200)&&num(m.flight,0,7200)&&num(m.warm,0,120)&&num(m.radius,0,500)&&int(m.n,0,33)&&int(m.total,1,33)&&m.n<=m.total&&tuple(m.ship,2)&&flag(m.ship[0])&&num(m.ship[1],-100000,100000)&&arr(m.a,168)&&m.a.every(validActorRow)&&new Set(m.a.map(r=>r[0])).size===m.a.length&&
  arr(m.h,256)&&m.h.every(r=>tuple(r,7)&&int(r[0],1,1e9)&&int(r[1],0,9)&&r.slice(2).every(v=>num(v,-1024,1024)))&&
