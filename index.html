@@ -2438,7 +2438,7 @@ function openOptions(){
  <label>Map lighting<select aria-label="Map lighting" onchange="selectVisual('mapLight',this)">${['Day','Sunset','Night'].map(v=>'<option '+(v===options8.mapLight?'selected':'')+'>'+v+'</option>').join('')}</select></label>
  <small>Low saves performance. High adds more particles, glow and wildlife. Map lighting is local to you.</small>
  </div>
- <div class="visualPrefs"><label>Anonymous gameplay analytics<button type="button" aria-pressed="${window.primalAnalyticsEnabled?.()!==false}" onclick="window.primalAnalyticsToggle?.(this)">${window.primalAnalyticsEnabled?.()!==false?'On':'Off'}</button></label><small>Counts visits, match starts, finishes, animal choices and active play time. No player names or IDs are sent. Disable here at any time.</small></div>
+ <div class="visualPrefs"><label>Anonymous gameplay analytics<button type="button" aria-pressed="${window.primalAnalyticsEnabled?.()!==false}" onclick="window.primalAnalyticsToggle?.(this)">${window.primalAnalyticsEnabled?.()!==false?'On':'Off'}</button></label><small>Counts visits, estimated unique browsers, game modes, animal choices, finishes and active play time. Only coarse aggregate contributions are sent; no names, individual IDs or location information. Disable here at any time.</small></div>
  <h3>Controls</h3><p id="bindHint" aria-live="polite">Choose a control, then press a key or mouse button. Shared keys swap places.</p>
  <div class="keyGrid">${Object.entries(actions8).map(([k,label])=>`<button id="bind-${k}" onclick="captureKey('${k}')" aria-label="Rebind ${label}"><span>${label}</span><kbd>${bindLabel(k)}</kbd></button>`).join('')}</div>
  <div class="prefBottom"><span>${archive?saveLabel():'Settings last until you reload.'}</span><button class="gold" onclick="dismissOptions()">Done &nbsp; ›</button></div></section>`)
@@ -4477,28 +4477,50 @@ else if(saved){store.set(null);NET.status='Squad security updated. Ask the host 
 </script>
 
 <script>
-// Anonymous aggregate counters. No player identity, names, or squad codes.
+// Anonymous aggregate gameplay counters and coarse, non-identifying browser sketch.
 (()=>{
 const endpoint='https://primal-royale-squads.betterbulb5.chatgpt.site/api/analytics/event';
-const pref='primal-analytics-optout', seen='primal-analytics-seen', visited='primal-analytics-visited';
+const pref='primal-analytics-optout', seen='primal-analytics-seen', visited='primal-analytics-visited', sketch='primal-analytics-sketch-v1';
 const read=(s,k)=>{try{return s.getItem(k)}catch{return null}};
 const write=(s,k,v)=>{try{s.setItem(k,v)}catch{}};
-let enabled=true, already=false, registeredMatch=false, prev=false, activeSeconds=0, last=performance.now();
+let enabled=true, already=false, registeredMatch=false, prev=false, activeSeconds=0, last=performance.now(), sentDay=-1, pendingDay=-1, lastAttempt=0;
 try{enabled=read(localStorage,pref)!=='1';already=read(sessionStorage,visited)==='1'}catch{}
-function send(e,a=-1){
- if(!enabled)return;
- fetch(endpoint,{method:'POST',mode:'cors',credentials:'omit',referrerPolicy:'no-referrer',keepalive:true,headers:{'Content-Type':'text/plain'},body:JSON.stringify({e,a})}).catch(()=>{});
+function post(data){
+ if(!enabled)return Promise.resolve(false);
+ return fetch(endpoint,{method:'POST',mode:'cors',credentials:'omit',referrerPolicy:'no-referrer',keepalive:true,headers:{'Content-Type':'text/plain'},body:JSON.stringify(data)}).then(r=>r.ok).catch(()=>false);
 }
-function visit(){if(!enabled||already||document.visibilityState!=='visible')return;already=true;let returning=0;try{returning=read(localStorage,seen)==='1'?1:0;write(sessionStorage,visited,'1');write(localStorage,seen,'1')}catch{}send('visit',returning)}
+function send(e,a=-1,m){void post({e,a,...(m?{m}:{})})}
+function browserSample(day){
+ try{
+  let x=JSON.parse(read(localStorage,sketch)||'null');
+  if(Array.isArray(x)&&x.length===3&&x.every(Number.isInteger)&&x[0]>=0&&x[0]<4096&&x[1]>=1&&x[1]<=25&&x[2]>=0&&x[2]<=day)return x;
+  // No identifier is sent or retained: the randomly selected bucket and capped
+  // rank are a coarse contribution to a unionable aggregate sketch.
+  const random=crypto.getRandomValues(new Uint32Array(2));
+  x=[random[0]&4095,Math.min(25,Math.clz32(random[1])+1),day];
+  const stored=JSON.stringify(x);write(localStorage,sketch,stored);
+  return read(localStorage,sketch)===stored?x:null;
+ }catch{return null}
+}
+function unique(){
+ if(!enabled||document.visibilityState!=='visible')return;
+ const day=Math.floor(Date.now()/86400000),now=performance.now();
+ if(sentDay===day||pendingDay===day||lastAttempt&&now-lastAttempt<30000)return;
+ const x=browserSample(day);if(!x)return;
+ lastAttempt=now;pendingDay=day;
+ void post({e:'unique',b:x[0],r:x[1],n:x[2]===day?1:0}).then(ok=>{if(pendingDay===day)pendingDay=-1;if(enabled&&ok)sentDay=day});
+}
+function visit(){if(!enabled||document.visibilityState!=='visible')return;unique();if(already)return;already=true;let returning=0;try{returning=read(localStorage,seen)==='1'?1:0;write(sessionStorage,visited,'1');write(localStorage,seen,'1')}catch{}send('visit',returning)}
 window.primalAnalyticsEnabled=()=>enabled;
-window.primalAnalyticsToggle=btn=>{enabled=!enabled;try{write(localStorage,pref,enabled?'0':'1')}catch{}btn.textContent=enabled?'On':'Off';btn.setAttribute('aria-pressed',String(enabled));activeSeconds=0;registeredMatch=false;if(enabled)visit()};
+window.primalAnalyticsToggle=btn=>{enabled=!enabled;try{write(localStorage,pref,enabled?'0':'1');if(!enabled)localStorage.removeItem(sketch)}catch{}btn.textContent=enabled?'On':'Off';btn.setAttribute('aria-pressed',String(enabled));activeSeconds=0;registeredMatch=false;sentDay=pendingDay=-1;lastAttempt=0;if(enabled)visit()};
 visit();
 document.addEventListener('visibilitychange',()=>{last=performance.now();visit()});
+setInterval(unique,60000);
 setInterval(()=>{
  try{
   const now=performance.now(),dt=Math.min(1,Math.max(0,(now-last)/1000));last=now;
   const match=playing&&!warm;
-  if(match&&!prev){registeredMatch=enabled;activeSeconds=0;const type=Number(me?.t??selected);if(Number.isInteger(type)&&type>=0&&type<8)send('start',type)}
+  if(match&&!prev){registeredMatch=enabled;activeSeconds=0;const type=Number(me?.t??selected);if(Number.isInteger(type)&&type>=0&&type<8)send('start',type,ctfSelected()?'ctf':'br')}
   if(!playing&&prev){if(registeredMatch&&progressAwarded)send('finish');registeredMatch=false;activeSeconds=0}
   if(match&&registeredMatch&&enabled&&!paused&&document.visibilityState==='visible'){activeSeconds+=dt;if(activeSeconds>=30){activeSeconds-=30;send('beat')}}
   prev=match;
